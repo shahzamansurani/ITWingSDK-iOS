@@ -280,7 +280,7 @@ public final class RewardedManager: NSObject, FullScreenContentDelegate {
 
     public func showWithOptIn(from viewController: UIViewController, placement placementName: String, onReward: @escaping () -> Void) {
         guard let placement = placement(named: placementName) else { return }
-        ITWingUI.showActionDialog(
+        ITWingUI.showRewardedOptIn(
             from: viewController,
             title: (placement.metadata?["intro_title"] ?? nil) ?? "Rewarded ad",
             message: (placement.metadata?["intro_message"] ?? nil) ?? "Watch the full rewarded ad to continue.",

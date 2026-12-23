@@ -4,7 +4,7 @@ import UIKit
 
 public enum ITWingSDK {
     /// Semantic version sent to the IT Wing backend with every SDK request.
-    public static let version = "1.6.7"
+    public static let version = "1.6.8"
 
     private static let lock = NSLock()
     private static var repository: ConfigRepository?
@@ -203,11 +203,18 @@ public enum ITWingSDK {
               !presenter.isBeingDismissed,
               presenter.viewIfLoaded?.window != nil else { return }
 
+        if let target = config.subscriptions.paywall.dailyShowActivity?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !target.isEmpty,
+           target != String(describing: type(of: presenter)) {
+            return
+        }
+
         let key = "itwing_sdk_paywall_last_daily_\(Bundle.main.bundleIdentifier ?? "default")"
         let today = String(ISO8601DateFormatter().string(from: Date()).prefix(10))
         guard UserDefaults.standard.string(forKey: key) != today else { return }
         dailyPaywallInFlight = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
+        let delay = Double(config.subscriptions.paywall.dailyShowDelaySeconds)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard UIApplication.shared.applicationState == .active,
                   !FullScreenAdCoordinator.shared.isActive,
                   let currentPresenter = UIApplication.shared.itwingVisibleViewController,

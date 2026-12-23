@@ -522,9 +522,11 @@ public struct SubscriptionConfig: Codable, Sendable {
 public struct PaywallConfig: Codable, Sendable {
     public var enabled: Bool = true
     public var dailyAutoShow: Bool = true
+    public var dailyShowDelaySeconds: Int = 2
+    public var dailyShowActivity: String? = nil
     public var headline: String = "Go Premium"
     public var subtitle: String = "Unlock the full premium experience"
-    public var ctaLabel: String = "Continue"
+    public var ctaLabel: String = "Subscribe yearly"
     public var restoreLabel: String = "Restore purchases"
     public var benefits: [String] = [
         "No banners or full-screen ads",
@@ -536,6 +538,8 @@ public struct PaywallConfig: Codable, Sendable {
     enum CodingKeys: String, CodingKey {
         case enabled
         case dailyAutoShow = "daily_auto_show"
+        case dailyShowDelaySeconds = "daily_show_delay_seconds"
+        case dailyShowActivity = "daily_show_activity"
         case headline
         case subtitle
         case ctaLabel = "cta_label"
@@ -550,9 +554,11 @@ public struct PaywallConfig: Codable, Sendable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try values.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         dailyAutoShow = try values.decodeIfPresent(Bool.self, forKey: .dailyAutoShow) ?? true
+        dailyShowDelaySeconds = min(max(try values.decodeIfPresent(Int.self, forKey: .dailyShowDelaySeconds) ?? 2, 0), 30)
+        dailyShowActivity = try values.decodeIfPresent(String.self, forKey: .dailyShowActivity)
         headline = try values.decodeIfPresent(String.self, forKey: .headline) ?? "Go Premium"
         subtitle = try values.decodeIfPresent(String.self, forKey: .subtitle) ?? "Unlock the full premium experience"
-        ctaLabel = try values.decodeIfPresent(String.self, forKey: .ctaLabel) ?? "Continue"
+        ctaLabel = try values.decodeIfPresent(String.self, forKey: .ctaLabel) ?? "Subscribe yearly"
         restoreLabel = try values.decodeIfPresent(String.self, forKey: .restoreLabel) ?? "Restore purchases"
         benefits = try values.decodeIfPresent([String].self, forKey: .benefits) ?? PaywallConfig().benefits
         defaultProductId = try values.decodeIfPresent(String.self, forKey: .defaultProductId)

@@ -2,6 +2,11 @@
 
 All notable changes to ITWingSDK are documented here.
 
+## 1.6.8
+
+- Match the approved inset Premium paywall hero, plan-card, legal-footer, and rewarded opt-in presentation.
+- Add admin-controlled daily paywall delay/activity targeting and align fallback copy with the Android SDK.
+
 ## 1.6.6 — IT Wing SDK v1.49 companion release candidate
 
 - Normalize supported ad component colors using the existing admin `app.colors` keys, including dedicated native and banner CTA colors and text colors.
@@ -60,3 +65,4 @@ All notable changes to ITWingSDK are documented here.
 - AdMob banner, native, interstitial, rewarded, and app-open formats.
 - Platform-aware custom campaign fallback.
 - iOS privacy manifest.
+

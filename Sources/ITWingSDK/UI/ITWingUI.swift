@@ -92,6 +92,19 @@ public enum ITWingUI {
         presenter.present(controller, animated: true)
     }
 
+    public static func showRewardedOptIn(
+        from presenter: UIViewController,
+        title: String,
+        message: String,
+        positive: String,
+        negative: String,
+        onResult: @escaping (ITWingDialogResult) -> Void
+    ) {
+        let controller = GlassDialogController(title: title, message: message, positive: positive, negative: negative, premiumStyle: true)
+        controller.onResult = onResult
+        presenter.present(controller, animated: true)
+    }
+
     public static func requestReview(from presenter: UIViewController) {
         if #available(iOS 14.0, *) {
             if let scene = presenter.view.window?.windowScene {
@@ -110,12 +123,14 @@ final class GlassDialogController: UIViewController {
     private let message: String?
     private let positive: String?
     private let negative: String?
+    private let premiumStyle: Bool
 
-    init(title: String, message: String?, positive: String?, negative: String?) {
+    init(title: String, message: String?, positive: String?, negative: String?, premiumStyle: Bool = false) {
         self.dialogTitle = title
         self.message = message
         self.positive = positive
         self.negative = negative
+        self.premiumStyle = premiumStyle
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .overFullScreen
         modalTransitionStyle = .crossDissolve
@@ -131,6 +146,11 @@ final class GlassDialogController: UIViewController {
 
         if positive == nil && negative == nil {
             buildLoadingPresentation()
+            return
+        }
+
+        if premiumStyle {
+            buildPremiumActionPresentation()
             return
         }
 
@@ -191,6 +211,28 @@ final class GlassDialogController: UIViewController {
             stack.topAnchor.constraint(equalTo: blur.contentView.topAnchor, constant: 18),
             stack.bottomAnchor.constraint(equalTo: blur.contentView.bottomAnchor, constant: -18),
         ])
+    }
+
+    private func buildPremiumActionPresentation() {
+        view.backgroundColor = UIColor.black.withAlphaComponent(0.28)
+        let surface = UIView(); surface.translatesAutoresizingMaskIntoConstraints = false; surface.backgroundColor = .white; surface.layer.cornerRadius = 28; surface.clipsToBounds = true
+        view.addSubview(surface)
+        let stack = UIStackView(); stack.translatesAutoresizingMaskIntoConstraints = false; stack.axis = .vertical; stack.spacing = 12
+        surface.addSubview(stack)
+        let hero = UIView(); hero.translatesAutoresizingMaskIntoConstraints = false
+        let gradient = CAGradientLayer(); gradient.colors = [UIColor(red: 0.81, green: 0.89, blue: 1, alpha: 1).cgColor, UIColor(red: 0.96, green: 0.98, blue: 1, alpha: 1).cgColor]; gradient.frame = CGRect(x: 0, y: 0, width: 1, height: 1); hero.layer.insertSublayer(gradient, at: 0)
+        let crown = UIImageView(image: UIImage(systemName: "crown.fill")); crown.translatesAutoresizingMaskIntoConstraints = false; crown.tintColor = UIColor(red: 1, green: 0.70, blue: 0.08, alpha: 1); crown.contentMode = .scaleAspectFit
+        let close = UIButton(type: .system); close.translatesAutoresizingMaskIntoConstraints = false; close.setImage(UIImage(systemName: "xmark"), for: .normal); close.tintColor = .secondaryLabel; close.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) { self?.onResult?(.cancelled) } }, for: .touchUpInside)
+        hero.addSubview(crown); hero.addSubview(close); stack.addArrangedSubview(hero)
+        NSLayoutConstraint.activate([hero.heightAnchor.constraint(equalToConstant: 150), crown.widthAnchor.constraint(equalToConstant: 108), crown.heightAnchor.constraint(equalToConstant: 92), crown.centerXAnchor.constraint(equalTo: hero.centerXAnchor), crown.centerYAnchor.constraint(equalTo: hero.centerYAnchor), close.trailingAnchor.constraint(equalTo: hero.trailingAnchor, constant: -10), close.topAnchor.constraint(equalTo: hero.topAnchor, constant: 10), close.widthAnchor.constraint(equalToConstant: 42), close.heightAnchor.constraint(equalToConstant: 42)])
+        let heading = UILabel(); heading.text = dialogTitle; heading.textAlignment = .center; heading.numberOfLines = 0; heading.font = .systemFont(ofSize: 28, weight: .bold); heading.textColor = ITWingSDK.uiColor("dialog_title_color", defaultValue: .label); stack.addArrangedSubview(heading)
+        let body = UILabel(); body.text = message; body.textAlignment = .center; body.numberOfLines = 0; body.font = .systemFont(ofSize: 15); body.textColor = ITWingSDK.uiColor("dialog_description_color", defaultValue: .secondaryLabel); stack.addArrangedSubview(body)
+        ["Watch a short ad to continue", "Your reward is granted after completion", "No purchase is required"].forEach { text in
+            let row = UILabel(); row.text = "✓  \(text)"; row.font = .systemFont(ofSize: 14, weight: .medium); row.textColor = .label; row.numberOfLines = 0; stack.addArrangedSubview(row)
+        }
+        let buttons = UIStackView(); buttons.axis = .vertical; buttons.spacing = 10; let watch = button(title: positive, filled: true, result: .positive); let skip = button(title: negative, filled: false, result: .negative); buttons.addArrangedSubview(watch); buttons.addArrangedSubview(skip); stack.addArrangedSubview(buttons)
+        NSLayoutConstraint.activate([surface.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24), surface.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24), surface.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 40), surface.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24), stack.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 22), stack.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -22), stack.topAnchor.constraint(equalTo: surface.topAnchor, constant: 18), stack.bottomAnchor.constraint(equalTo: surface.bottomAnchor, constant: -18)])
+        view.layoutIfNeeded(); gradient.frame = hero.bounds
     }
 
     private func buildLoadingPresentation() {
