@@ -74,3 +74,7 @@ All notable changes to ITWingSDK are documented here.
 
 - Fixed responsive paywall footer, legal links, and plan-specific purchase CTA.
 
+## 1.6.11
+
+- Make the approved paywall a true edge-to-edge full-screen surface without mockup-only outer margins or rounded corners.
+
