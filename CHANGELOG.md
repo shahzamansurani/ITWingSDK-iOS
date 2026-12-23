@@ -78,3 +78,7 @@ All notable changes to ITWingSDK are documented here.
 
 - Make the approved paywall a true edge-to-edge full-screen surface without mockup-only outer margins or rounded corners.
 
+## 1.6.12
+
+- Keep the paywall composition fixed in place and expose explicit restore and purchase progress states.
+
