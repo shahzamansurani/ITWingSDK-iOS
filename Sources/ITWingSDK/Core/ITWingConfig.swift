@@ -496,13 +496,66 @@ public struct SubscriptionConfig: Codable, Sendable {
     public var enabled: Bool = false
     public var verifyEndpoint: String = "/subscriptions/verify"
     public var restoreEndpoint: String = "/subscriptions/restore"
+    public var paywall: PaywallConfig = PaywallConfig()
     public var products: [SubscriptionProductConfig] = []
 
     enum CodingKeys: String, CodingKey {
         case enabled
         case verifyEndpoint = "verify_endpoint"
         case restoreEndpoint = "restore_endpoint"
+        case paywall
         case products
+    }
+
+    public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try values.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        verifyEndpoint = try values.decodeIfPresent(String.self, forKey: .verifyEndpoint) ?? "/subscriptions/verify"
+        restoreEndpoint = try values.decodeIfPresent(String.self, forKey: .restoreEndpoint) ?? "/subscriptions/restore"
+        paywall = try values.decodeIfPresent(PaywallConfig.self, forKey: .paywall) ?? PaywallConfig()
+        products = try values.decodeIfPresent([SubscriptionProductConfig].self, forKey: .products) ?? []
+    }
+}
+
+public struct PaywallConfig: Codable, Sendable {
+    public var enabled: Bool = true
+    public var dailyAutoShow: Bool = true
+    public var headline: String = "Go Premium"
+    public var subtitle: String = "Unlock the full premium experience"
+    public var ctaLabel: String = "Continue"
+    public var restoreLabel: String = "Restore purchases"
+    public var benefits: [String] = [
+        "No banners or full-screen ads",
+        "Unlock all premium features",
+        "Restore purchases on a new device",
+    ]
+    public var defaultProductId: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case enabled
+        case dailyAutoShow = "daily_auto_show"
+        case headline
+        case subtitle
+        case ctaLabel = "cta_label"
+        case restoreLabel = "restore_label"
+        case benefits
+        case defaultProductId = "default_product_id"
+    }
+
+    public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try values.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        dailyAutoShow = try values.decodeIfPresent(Bool.self, forKey: .dailyAutoShow) ?? true
+        headline = try values.decodeIfPresent(String.self, forKey: .headline) ?? "Go Premium"
+        subtitle = try values.decodeIfPresent(String.self, forKey: .subtitle) ?? "Unlock the full premium experience"
+        ctaLabel = try values.decodeIfPresent(String.self, forKey: .ctaLabel) ?? "Continue"
+        restoreLabel = try values.decodeIfPresent(String.self, forKey: .restoreLabel) ?? "Restore purchases"
+        benefits = try values.decodeIfPresent([String].self, forKey: .benefits) ?? PaywallConfig().benefits
+        defaultProductId = try values.decodeIfPresent(String.self, forKey: .defaultProductId)
     }
 }
 

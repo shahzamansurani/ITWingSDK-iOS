@@ -19,6 +19,16 @@ All notable changes to ITWingSDK are documented here.
 - Load custom-ad images asynchronously with request/resource timeouts, a 12 MiB response cap, and ImageIO downsampling to a bounded pixel size; media fallback cache reads and JSON decoding also stay off the UI thread.
 - Keep existing Swift Package Manager product, deployment target, public API, and v1.48 host integration unchanged.
 
+## Unreleased
+
+- Added the approved responsive full-screen paywall with admin-managed copy, benefit rows, recommended-plan selection, StoreKit-localized prices, restore/legal actions, and once-per-day eligible foreground presentation.
+- Preserved StoreKit verification, restore, entitlement and ad suppression behavior while preventing overlapping paywall and fullscreen-ad presentations.
+
+## 1.6.7
+
+- Added the approved admin-managed responsive full-screen paywall with once-per-day eligible foreground presentation.
+- Preserved StoreKit verification, restore, entitlement and ad suppression behavior while preventing overlapping paywall and fullscreen-ad presentations.
+
 ## 1.0.4
 
 - Fixed `ITWingPremiumView` active-plan content being compressed or cropped in compact host layouts.

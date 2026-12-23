@@ -21,6 +21,7 @@ public final class ITWingSubscriptionManager {
 
     private var updatesTask: Task<Void, Never>?
     private var loadedStoreProductIds: Set<String> = []
+    private var presentationInFlight = false
 
     private init() {
         if #available(iOS 15.0, *) {
@@ -165,8 +166,11 @@ public final class ITWingSubscriptionManager {
         from presenter: UIViewController,
         completion: ((Bool) -> Void)? = nil
     ) {
+        guard !presentationInFlight else { completion?(false); return }
+        presentationInFlight = true
         let configs = ITWingSDK.subscriptionProducts().filter { $0.store == "app_store" }
         guard !configs.isEmpty else {
+            presentationInFlight = false
             ITWingUI.showError(from: presenter, title: "No products", message: "No App Store subscriptions or purchases are enabled for this app in IT Wing admin.")
             completion?(false)
             return
@@ -193,6 +197,7 @@ public final class ITWingSubscriptionManager {
                     ? nil
                     : self.missingStoreKitProductsMessage(unavailableProductIds),
                 activeSubscription: activeSubscription,
+                paywall: ITWingSDK.config.subscriptions.paywall,
                 purchase: { [weak self] config, controller in
                     guard let self else { return false }
                     return await self.purchase(config, from: controller)
@@ -201,20 +206,20 @@ public final class ITWingSubscriptionManager {
                     guard let self else { return false }
                     return await self.restore(from: controller)
                 },
-                completion: completion
+                completion: { [weak self] result in
+                    self?.presentationInFlight = false
+                    completion?(result)
+                }
             )
-            dialog.modalPresentationStyle = .formSheet
-            dialog.preferredContentSize = CGSize(width: 620, height: 760)
-            if let sheet = dialog.sheetPresentationController {
-                sheet.detents = [.large()]
-                sheet.prefersGrabberVisible = true
-                sheet.prefersScrollingExpandsWhenScrolledToEdge = false
-            }
+            dialog.modalPresentationStyle = .fullScreen
+            dialog.modalTransitionStyle = .crossDissolve
             let presentDialog = {
                 guard presenter.viewIfLoaded?.window != nil else {
+                    self.presentationInFlight = false
                     completion?(false)
                     return
                 }
+                ITWingSDK.markDailyPaywallShown()
                 presenter.present(dialog, animated: true)
             }
             if loading.presentingViewController != nil {
@@ -376,6 +381,7 @@ private final class ITWingPurchaseViewController: UIViewController {
     private let storeProducts: [String: Product]
     private let storeKitMessage: String?
     private let activeSubscription: ITWingActiveSubscription?
+    private let paywall: PaywallConfig
     private let purchase: (SubscriptionProductConfig, UIViewController) async -> Bool
     private let restore: (UIViewController) async -> Bool
     private let completion: ((Bool) -> Void)?
@@ -387,6 +393,7 @@ private final class ITWingPurchaseViewController: UIViewController {
         storeProducts: [String: Product],
         storeKitMessage: String?,
         activeSubscription: ITWingActiveSubscription?,
+        paywall: PaywallConfig = PaywallConfig(),
         purchase: @escaping (SubscriptionProductConfig, UIViewController) async -> Bool,
         restore: @escaping (UIViewController) async -> Bool,
         completion: ((Bool) -> Void)?
@@ -395,6 +402,7 @@ private final class ITWingPurchaseViewController: UIViewController {
         self.storeProducts = storeProducts
         self.storeKitMessage = storeKitMessage
         self.activeSubscription = activeSubscription
+        self.paywall = paywall
         self.purchase = purchase
         self.restore = restore
         self.completion = completion
@@ -406,114 +414,60 @@ private final class ITWingPurchaseViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         let primary = ITWingSDK.uiColor("primary", defaultValue: .systemBlue)
-        view.backgroundColor = ITWingSDK.uiColor("dialog_background_color", defaultValue: .systemBackground)
+        view.backgroundColor = .white
+        let scroll = UIScrollView(); scroll.translatesAutoresizingMaskIntoConstraints = false; scroll.alwaysBounceVertical = true
+        let content = UIStackView(); content.translatesAutoresizingMaskIntoConstraints = false; content.axis = .vertical; content.spacing = 12
+        view.addSubview(scroll); scroll.addSubview(content)
 
-        let scroll = UIScrollView()
-        let content = UIStackView()
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        content.translatesAutoresizingMaskIntoConstraints = false
-        content.axis = .vertical
-        content.spacing = 12
-        view.addSubview(scroll)
-        scroll.addSubview(content)
+        let top = UIView(); top.translatesAutoresizingMaskIntoConstraints = false
+        let crown = UIImageView(image: UIImage(systemName: "crown.fill")); crown.translatesAutoresizingMaskIntoConstraints = false; crown.tintColor = primary; crown.contentMode = .scaleAspectFit
+        crown.backgroundColor = primary.withAlphaComponent(0.10); crown.layer.cornerRadius = 44; crown.clipsToBounds = true
+        let close = UIButton(type: .system); close.translatesAutoresizingMaskIntoConstraints = false; close.setImage(UIImage(systemName: "xmark"), for: .normal); close.tintColor = .secondaryLabel; close.accessibilityLabel = "Close paywall"; close.addAction(UIAction { [weak self] _ in self?.dismissResult(false) }, for: .touchUpInside)
+        top.addSubview(crown); top.addSubview(close)
+        NSLayoutConstraint.activate([top.heightAnchor.constraint(equalToConstant: 104), crown.widthAnchor.constraint(equalToConstant: 88), crown.heightAnchor.constraint(equalToConstant: 88), crown.centerXAnchor.constraint(equalTo: top.centerXAnchor), crown.centerYAnchor.constraint(equalTo: top.centerYAnchor), close.trailingAnchor.constraint(equalTo: top.trailingAnchor), close.topAnchor.constraint(equalTo: top.topAnchor), close.widthAnchor.constraint(equalToConstant: 48), close.heightAnchor.constraint(equalToConstant: 48)])
+        content.addArrangedSubview(top)
 
-        let header = UIStackView()
-        header.axis = .horizontal
-        header.alignment = .center
-        header.spacing = 8
-        let heading = UILabel()
-        heading.text = "Choose your premium plan"
-        heading.font = .systemFont(ofSize: 22, weight: .bold)
-        heading.textColor = ITWingSDK.uiColor("premium_title_color", defaultValue: .label)
-        heading.numberOfLines = 2
-        heading.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let close = UIButton(type: .system)
-        close.setImage(UIImage(systemName: "xmark"), for: .normal)
-        close.tintColor = ITWingSDK.uiColor("secondary_text_color", defaultValue: .secondaryLabel)
-        close.accessibilityLabel = "Close"
-        close.widthAnchor.constraint(equalToConstant: 44).isActive = true
-        close.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        close.addAction(UIAction { [weak self] _ in self?.dismissResult(false) }, for: .touchUpInside)
-        header.addArrangedSubview(heading)
-        header.addArrangedSubview(close)
-        content.addArrangedSubview(header)
+        let heading = label(paywall.headline, size: 32, weight: .bold, color: ITWingSDK.uiColor("premium_title_color", defaultValue: .label)); heading.textAlignment = .center; heading.numberOfLines = 0; content.addArrangedSubview(heading)
+        let subtitle = label(paywall.subtitle, size: 15, weight: .regular, color: ITWingSDK.uiColor("premium_text_color", defaultValue: .secondaryLabel)); subtitle.textAlignment = .center; subtitle.numberOfLines = 0; content.addArrangedSubview(subtitle)
 
-        let subtitle = UILabel()
-        subtitle.numberOfLines = 0
-        subtitle.font = .systemFont(ofSize: 14)
-        subtitle.textColor = ITWingSDK.uiColor("premium_text_color", defaultValue: .secondaryLabel)
-        subtitle.text = activeSubscription == nil
-            ? "Secure App Store checkout. Products, display settings, and entitlements come from this app's IT Wing admin configuration; localized prices come directly from the App Store."
-            : "Your active purchase is shown below. App Store purchases are restored automatically for this Apple ID."
-        content.addArrangedSubview(subtitle)
+        let benefits = UIStackView(); benefits.axis = .vertical; benefits.spacing = 8
+        for benefit in paywall.benefits.prefix(5) {
+            let row = UIStackView(); row.axis = .horizontal; row.alignment = .center; row.spacing = 10
+            let icon = UIImageView(image: UIImage(systemName: "checkmark.circle.fill")); icon.tintColor = primary; icon.translatesAutoresizingMaskIntoConstraints = false
+            let text = label(benefit, size: 14, weight: .medium, color: .label); text.numberOfLines = 0
+            row.addArrangedSubview(icon); row.addArrangedSubview(text); icon.widthAnchor.constraint(equalToConstant: 28).isActive = true; icon.heightAnchor.constraint(equalToConstant: 28).isActive = true; benefits.addArrangedSubview(row)
+        }
+        content.addArrangedSubview(benefits)
 
-        statusLabel.numberOfLines = 0
-        statusLabel.font = .systemFont(ofSize: 13, weight: .semibold)
-        statusLabel.textColor = primary
-        statusLabel.isHidden = activeSubscription == nil && storeKitMessage?.nonEmpty == nil
-        statusLabel.text = activeSubscription == nil
-            ? storeKitMessage?.nonEmpty
-            : activeDescription()
-        content.addArrangedSubview(statusLabel)
-
-        configs.forEach { content.addArrangedSubview(productCard(config: $0, primary: primary)) }
-
-        let restoreButton = outlinedButton(title: "Restore purchases", color: primary)
-        restoreButton.addAction(UIAction { [weak self, weak restoreButton] _ in
-            guard let self else { return }
-            restoreButton?.isEnabled = false
-            restoreButton?.setTitle("Checking purchases...", for: .normal)
-            Task {
-                let restored = await self.restore(self)
-                await MainActor.run {
-                    restoreButton?.isEnabled = true
-                    restoreButton?.setTitle(restored ? "Purchase restored" : "Restore purchases", for: .normal)
-                    self.statusLabel.isHidden = false
-                    self.statusLabel.text = restored ? "Your active App Store purchase was restored." : "No active purchase was found."
-                    if restored { self.deliver(true) }
-                }
-            }
-        }, for: .touchUpInside)
-        content.addArrangedSubview(restoreButton)
-
-        let legalLinks = UIStackView()
-        legalLinks.axis = .horizontal
-        legalLinks.alignment = .center
-        legalLinks.distribution = .fillEqually
-        legalLinks.spacing = 12
-        let privacy = legalButton(title: "Privacy Policy", primary: primary)
-        privacy.addAction(UIAction { [weak self] _ in
-            self?.presentLegal(kind: "privacy", title: "Privacy Policy")
-        }, for: .touchUpInside)
-        let terms = legalButton(title: "Terms of Use (EULA)", primary: primary)
-        terms.addAction(UIAction { [weak self] _ in
-            self?.presentLegal(kind: "terms", title: "Terms of Use (EULA)")
-        }, for: .touchUpInside)
-        legalLinks.addArrangedSubview(privacy)
-        legalLinks.addArrangedSubview(terms)
-        content.addArrangedSubview(legalLinks)
-
-        let renewal = label(
-            "Subscriptions renew automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel subscriptions in your App Store account settings.",
-            size: 12,
-            weight: .regular,
-            color: .secondaryLabel
-        )
-        renewal.numberOfLines = 0
-        renewal.textAlignment = .center
-        content.addArrangedSubview(renewal)
-
-        NSLayoutConstraint.activate([
-            scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            scroll.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
-            content.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 20),
-            content.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -20),
-            content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 20),
-            content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -20),
-            content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -40),
-        ])
+        let planTitle = label("Choose your plan", size: 17, weight: .bold, color: .label); content.addArrangedSubview(planTitle)
+        let plans = UIStackView(); plans.axis = .vertical; plans.spacing = 10; content.addArrangedSubview(plans)
+        var planRows: [UIView] = []; var selection = configs.firstIndex { $0.id == paywall.defaultProductId || $0.productId == paywall.defaultProductId } ?? 0; var purchaseButton: UIButton!
+        func selectPlan(_ index: Int) {
+            selection = max(0, min(index, configs.count - 1))
+            for (rowIndex, row) in planRows.enumerated() { let selected = rowIndex == selection; row.layer.borderColor = (selected ? primary : UIColor.separator).cgColor; row.layer.borderWidth = selected ? 2 : 1; row.backgroundColor = selected ? primary.withAlphaComponent(0.08) : .white; if let radio = row.viewWithTag(909) as? UIButton { radio.setImage(UIImage(systemName: selected ? "checkmark.circle.fill" : "circle"), for: .normal); radio.tintColor = selected ? primary : .secondaryLabel } }
+            let config = configs[selection]; let owned = activeSubscription?.productId == config.productId; purchaseButton.setTitle(owned ? "Active purchase" : paywall.ctaLabel, for: .normal); purchaseButton.isEnabled = !owned; purchaseButton.alpha = owned ? 0.72 : 1
+        }
+        for (index, config) in configs.enumerated() {
+            let product = storeProducts[config.productId]; let row = UIView(); row.translatesAutoresizingMaskIntoConstraints = false; row.layer.cornerRadius = 17; row.clipsToBounds = true; row.isAccessibilityElement = true
+            let radio = UIButton(type: .system); radio.translatesAutoresizingMaskIntoConstraints = false; radio.tag = 909; radio.addAction(UIAction { _ in selectPlan(index) }, for: .touchUpInside)
+            let name = label(config.name.nonEmpty ?? product?.displayName ?? config.productId, size: 16, weight: .bold, color: .label); name.numberOfLines = 2
+            let price = label(product?.displayPrice ?? configuredPrice(config), size: 18, weight: .bold, color: primary); price.textAlignment = .right; price.numberOfLines = 2; price.setContentCompressionResistancePriority(.required, for: .horizontal)
+            let period = label(config.productType == "inapp" || config.billingPeriod == "lifetime" ? "One-time purchase" : periodLabel(config: config, product: product), size: 12, weight: .regular, color: .secondaryLabel); period.textAlignment = .right
+            let copy = UIStackView(arrangedSubviews: [name, period]); copy.axis = .vertical; copy.alignment = .fill; copy.spacing = 2
+            let line = UIStackView(arrangedSubviews: [radio, copy, price]); line.translatesAutoresizingMaskIntoConstraints = false; line.axis = .horizontal; line.alignment = .center; line.spacing = 10; row.addSubview(line)
+            NSLayoutConstraint.activate([radio.widthAnchor.constraint(equalToConstant: 24), radio.heightAnchor.constraint(equalToConstant: 44), line.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 12), line.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -14), line.topAnchor.constraint(equalTo: row.topAnchor, constant: 8), line.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -8)])
+            let offer = offerText(config: config, product: product); if let offer { name.text = "\(name.text ?? "")  ·  \(offer)" }
+            row.accessibilityLabel = "\(name.text ?? "Plan"), \(price.text ?? "")"; planRows.append(row); plans.addArrangedSubview(row)
+        }
+        statusLabel.numberOfLines = 0; statusLabel.font = .systemFont(ofSize: 13, weight: .semibold); statusLabel.textColor = primary; statusLabel.isHidden = activeSubscription == nil && storeKitMessage?.nonEmpty == nil; statusLabel.text = activeSubscription == nil ? storeKitMessage?.nonEmpty : activeDescription(); content.addArrangedSubview(statusLabel)
+        let terms = label("", size: 12, weight: .regular, color: .secondaryLabel); terms.numberOfLines = 0; terms.textAlignment = .center; content.addArrangedSubview(terms)
+        purchaseButton = filledButton(title: paywall.ctaLabel, color: primary); purchaseButton.heightAnchor.constraint(equalToConstant: 56).isActive = true; content.addArrangedSubview(purchaseButton)
+        func updateTerms() { let config = configs[selection]; terms.text = config.productType == "inapp" || config.billingPeriod == "lifetime" ? "Pay once for lifetime access.\nNo automatic renewal." : "Subscription renews automatically at the displayed price.\nCancel anytime in your App Store account settings." }
+        purchaseButton.addAction(UIAction { [weak self, weak purchaseButton] _ in guard let self else { return }; let config = configs[selection]; purchaseButton?.isEnabled = false; purchaseButton?.setTitle("Opening App Store…", for: .normal); self.statusLabel.isHidden = false; self.statusLabel.text = "Opening secure App Store checkout…"; Task { let success = await self.purchase(config, self); await MainActor.run { if success { self.dismissResult(true) } else { purchaseButton?.isEnabled = true; purchaseButton?.setTitle(self.paywall.ctaLabel, for: .normal); self.statusLabel.text = "The purchase was not completed. You can retry or restore an existing purchase." } } } }, for: .touchUpInside)
+        let restoreButton = outlinedButton(title: paywall.restoreLabel, color: primary); restoreButton.addAction(UIAction { [weak self, weak restoreButton] _ in guard let self else { return }; restoreButton?.isEnabled = false; restoreButton?.setTitle("Checking purchases…", for: .normal); Task { let restored = await self.restore(self); await MainActor.run { restoreButton?.isEnabled = true; restoreButton?.setTitle(restored ? "Purchase restored" : self.paywall.restoreLabel, for: .normal); self.statusLabel.isHidden = false; self.statusLabel.text = restored ? "Your active App Store purchase was restored." : "No active purchase was found."; if restored { self.deliver(true) } } } }, for: .touchUpInside); content.addArrangedSubview(restoreButton)
+        let legalLinks = UIStackView(); legalLinks.axis = .horizontal; legalLinks.alignment = .center; legalLinks.distribution = .fillEqually; legalLinks.spacing = 8; let privacy = legalButton(title: "Privacy Policy", primary: primary); privacy.addAction(UIAction { [weak self] _ in self?.presentLegal(kind: "privacy", title: "Privacy Policy") }, for: .touchUpInside); let termsLink = legalButton(title: "Terms of Use", primary: primary); termsLink.addAction(UIAction { [weak self] _ in self?.presentLegal(kind: "terms", title: "Terms of Use") }, for: .touchUpInside); legalLinks.addArrangedSubview(privacy); legalLinks.addArrangedSubview(termsLink); content.addArrangedSubview(legalLinks)
+        NSLayoutConstraint.activate([scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor), scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), scroll.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor), content.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 22), content.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -22), content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 16), content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -16), content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -44)])
+        selectPlan(selection); updateTerms()
     }
 
     override func viewDidDisappear(_ animated: Bool) {

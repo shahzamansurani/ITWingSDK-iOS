@@ -4,7 +4,7 @@ import UIKit
 
 public enum ITWingSDK {
     /// Semantic version sent to the IT Wing backend with every SDK request.
-    public static let version = "1.6.6"
+    public static let version = "1.6.7"
 
     private static let lock = NSLock()
     private static var repository: ConfigRepository?
@@ -12,10 +12,14 @@ public enum ITWingSDK {
     private static var adsBlockedByHost = false
     private static var adsBlockedByEntitlement = false
     private static var adsBlockedByPurchaseFlow = false
+    private static var dailyPaywallObserver: NSObjectProtocol?
+    private static var dailyPaywallInFlight = false
 
     public static var interstitial = InterstitialManager(configProvider: { currentConfig })
     public static var rewarded = RewardedManager(configProvider: { currentConfig })
     public static var appOpen = AppOpenManager(configProvider: { currentConfig })
+    /// App-scoped realtime data using the same signer and network configuration as the rest of the SDK.
+    public static let realtime = ITWingRealtime(repositoryProvider: { repository })
 
     public static var config: ITWingConfig {
         lock.lock()
@@ -28,6 +32,7 @@ public enum ITWingSDK {
     }
 
     public static func initialize(apiKey: String, options: ITWingOptions = .default) {
+        installDailyPaywallAutomation()
         let repo = ConfigRepository(apiKey: apiKey, options: options)
         repository = repo
         AnalyticsClient.shared.configure(repository: repo)
@@ -39,6 +44,7 @@ public enum ITWingSDK {
             if let cached = repo.loadCachedConfig() {
                 setConfig(cached)
                 if #available(iOS 15.0, *) { await ITWingSubscriptionManager.shared.sync() }
+                await MainActor.run { maybePresentDailyPaywall() }
                 AnalyticsClient.shared.track("sdk_cached_config_loaded", properties: ["config_version": cached.configVersion])
                 await MainActor.run {
                     MobileAds.shared.start(completionHandler: nil)
@@ -50,6 +56,7 @@ public enum ITWingSDK {
                 let remote = try await repo.bootstrap()
                 setConfig(remote)
                 if #available(iOS 15.0, *) { await ITWingSubscriptionManager.shared.sync() }
+                await MainActor.run { maybePresentDailyPaywall() }
                 AnalyticsClient.shared.track("sdk_config_loaded", properties: ["config_version": remote.configVersion])
                 await MainActor.run {
                     MobileAds.shared.start(completionHandler: nil)
@@ -164,6 +171,56 @@ public enum ITWingSDK {
             "bundle_id": Bundle.main.bundleIdentifier ?? "",
             "last_storekit_message": "StoreKit purchases require iOS 15 or later.",
         ]
+    }
+
+    private static func installDailyPaywallAutomation() {
+        guard dailyPaywallObserver == nil else { return }
+        dailyPaywallObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in maybePresentDailyPaywall() }
+    }
+
+    static func markDailyPaywallShown() {
+        let key = "itwing_sdk_paywall_last_daily_\(Bundle.main.bundleIdentifier ?? "default")"
+        let today = String(ISO8601DateFormatter().string(from: Date()).prefix(10))
+        UserDefaults.standard.set(today, forKey: key)
+    }
+
+    @MainActor
+    private static func maybePresentDailyPaywall() {
+        guard #available(iOS 15.0, *),
+              config.subscriptions.paywall.enabled,
+              config.subscriptions.paywall.dailyAutoShow,
+              !ITWingSubscriptionManager.shared.hasPremiumAccess,
+              !dailyPaywallInFlight,
+              UIApplication.shared.applicationState == .active,
+              !FullScreenAdCoordinator.shared.isActive,
+              !config.subscriptions.products.filter({ $0.store == "app_store" }).isEmpty,
+              let presenter = UIApplication.shared.itwingVisibleViewController,
+              presenter.presentedViewController == nil,
+              !presenter.isBeingDismissed,
+              presenter.viewIfLoaded?.window != nil else { return }
+
+        let key = "itwing_sdk_paywall_last_daily_\(Bundle.main.bundleIdentifier ?? "default")"
+        let today = String(ISO8601DateFormatter().string(from: Date()).prefix(10))
+        guard UserDefaults.standard.string(forKey: key) != today else { return }
+        dailyPaywallInFlight = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
+            guard UIApplication.shared.applicationState == .active,
+                  !FullScreenAdCoordinator.shared.isActive,
+                  let currentPresenter = UIApplication.shared.itwingVisibleViewController,
+                  currentPresenter.presentedViewController == nil,
+                  currentPresenter.viewIfLoaded?.window != nil else {
+                dailyPaywallInFlight = false
+                return
+            }
+            markDailyPaywallShown()
+            ITWingSubscriptionManager.shared.showPurchaseDialog(from: currentPresenter) { _ in
+                dailyPaywallInFlight = false
+            }
+        }
     }
 
     public static func setAdsBlocked(_ blocked: Bool) {
