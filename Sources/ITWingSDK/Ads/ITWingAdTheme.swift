@@ -346,7 +346,9 @@ enum ITWingAdTheme {
     }
 
     static func parsed(_ value: String) -> UIColor? {
-        let raw = value.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "")
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("#") else { return nil }
+        let raw = String(trimmed.dropFirst())
         guard raw.count == 3 || raw.count == 4 || raw.count == 6 || raw.count == 8,
               raw.allSatisfy({ $0.isHexDigit }),
               let parsed = UInt64(raw, radix: 16) else { return nil }

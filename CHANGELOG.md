@@ -15,6 +15,10 @@ All notable changes to ITWingSDK are documented here.
 
 - Restored iOS 13 compatibility for the rewarded opt-in close control and optional button labels.
 
+## 1.6.16
+
+- Rejects unprefixed numeric admin color values so malformed remote colors safely fall back instead of being treated as shorthand hex.
+
 ## 1.6.8
 
 - Match the approved inset Premium paywall hero, plan-card, legal-footer, and rewarded opt-in presentation.

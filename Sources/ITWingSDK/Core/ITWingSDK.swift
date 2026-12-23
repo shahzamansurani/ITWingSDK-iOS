@@ -4,7 +4,7 @@ import UIKit
 
 public enum ITWingSDK {
     /// Semantic version sent to the IT Wing backend with every SDK request.
-    public static let version = "1.6.15"
+    public static let version = "1.6.16"
 
     private static let lock = NSLock()
     private static var repository: ConfigRepository?

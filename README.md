@@ -248,11 +248,11 @@ The SDK supplies admin-managed VPN server data, categories, premium gating, ads,
 The package follows semantic versioning. To publish a release:
 
 ```bash
-git tag 1.6.15
-git push origin 1.6.15
+git tag 1.6.16
+git push origin 1.6.16
 ```
 
-Host apps can then select `1.6.15` or use the `from: "1.6.15"` dependency rule.
+Host apps can then select `1.6.16` or use the `from: "1.6.16"` dependency rule.
 
 See [MIGRATION.md](MIGRATION.md) when moving an existing host from the old
 local `ITWingAds` module. The old local SDK can remain in place for projects
