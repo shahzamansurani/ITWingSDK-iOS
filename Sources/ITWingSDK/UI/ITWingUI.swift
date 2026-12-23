@@ -222,7 +222,7 @@ final class GlassDialogController: UIViewController {
         let hero = UIView(); hero.translatesAutoresizingMaskIntoConstraints = false
         let gradient = CAGradientLayer(); gradient.colors = [UIColor(red: 0.81, green: 0.89, blue: 1, alpha: 1).cgColor, UIColor(red: 0.96, green: 0.98, blue: 1, alpha: 1).cgColor]; gradient.frame = CGRect(x: 0, y: 0, width: 1, height: 1); hero.layer.insertSublayer(gradient, at: 0)
         let crown = UIImageView(image: UIImage(systemName: "crown.fill")); crown.translatesAutoresizingMaskIntoConstraints = false; crown.tintColor = UIColor(red: 1, green: 0.70, blue: 0.08, alpha: 1); crown.contentMode = .scaleAspectFit
-        let close = UIButton(type: .system); close.translatesAutoresizingMaskIntoConstraints = false; close.setImage(UIImage(systemName: "xmark"), for: .normal); close.tintColor = .secondaryLabel; close.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) { self?.onResult?(.cancelled) } }, for: .touchUpInside)
+        let close = UIButton(type: .system); close.translatesAutoresizingMaskIntoConstraints = false; close.setImage(UIImage(systemName: "xmark"), for: .normal); close.tintColor = .secondaryLabel; close.addTarget(self, action: #selector(handleClose), for: .touchUpInside)
         hero.addSubview(crown); hero.addSubview(close); stack.addArrangedSubview(hero)
         NSLayoutConstraint.activate([hero.heightAnchor.constraint(equalToConstant: 120), crown.widthAnchor.constraint(equalToConstant: 96), crown.heightAnchor.constraint(equalToConstant: 84), crown.centerXAnchor.constraint(equalTo: hero.centerXAnchor), crown.centerYAnchor.constraint(equalTo: hero.centerYAnchor), close.trailingAnchor.constraint(equalTo: hero.trailingAnchor, constant: -16), close.topAnchor.constraint(equalTo: hero.topAnchor, constant: 8), close.widthAnchor.constraint(equalToConstant: 38), close.heightAnchor.constraint(equalToConstant: 38)])
         let heading = UILabel(); heading.text = dialogTitle; heading.textAlignment = .center; heading.numberOfLines = 0; heading.font = .systemFont(ofSize: 26, weight: .bold); heading.textColor = ITWingSDK.uiColor("dialog_title_color", defaultValue: .label); stack.addArrangedSubview(heading)
@@ -235,7 +235,7 @@ final class GlassDialogController: UIViewController {
             row.addArrangedSubview(icon); row.addArrangedSubview(label); benefitStack.addArrangedSubview(row)
         }
         stack.addArrangedSubview(benefitStack)
-        let buttons = UIStackView(); buttons.axis = .vertical; buttons.spacing = 4; let watch = button(title: positive, filled: true, result: .positive); let skip = button(title: negative, filled: false, result: .negative); skip.layer.borderWidth = 0; skip.backgroundColor = .clear; skip.setTitleColor(ITWingSDK.uiColor("dialog_description_color", defaultValue: .secondaryLabel), for: .normal); buttons.addArrangedSubview(watch); buttons.addArrangedSubview(skip); stack.addArrangedSubview(buttons)
+        let buttons = UIStackView(); buttons.axis = .vertical; buttons.spacing = 4; let watch = button(title: positive ?? "Watch ad", filled: true, result: .positive); let skip = button(title: negative ?? "Not now", filled: false, result: .negative); skip.layer.borderWidth = 0; skip.backgroundColor = UIColor.clear; skip.setTitleColor(ITWingSDK.uiColor("dialog_description_color", defaultValue: .secondaryLabel), for: UIControl.State.normal); buttons.addArrangedSubview(watch); buttons.addArrangedSubview(skip); stack.addArrangedSubview(buttons)
         NSLayoutConstraint.activate([surface.leadingAnchor.constraint(equalTo: view.leadingAnchor), surface.trailingAnchor.constraint(equalTo: view.trailingAnchor), surface.topAnchor.constraint(equalTo: view.topAnchor), surface.bottomAnchor.constraint(equalTo: view.bottomAnchor), stack.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 22), stack.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -22), stack.topAnchor.constraint(equalTo: surface.topAnchor), stack.bottomAnchor.constraint(equalTo: surface.bottomAnchor, constant: -12)])
         view.layoutIfNeeded(); gradient.frame = hero.bounds
     }
@@ -325,6 +325,12 @@ final class GlassDialogController: UIViewController {
         let result: ITWingDialogResult = sender.tag == 1 ? .positive : .negative
         dismiss(animated: true) {
             self.onResult?(result)
+        }
+    }
+
+    @objc private func handleClose() {
+        dismiss(animated: true) {
+            self.onResult?(.cancelled)
         }
     }
 }

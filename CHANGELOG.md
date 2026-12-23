@@ -11,6 +11,10 @@ All notable changes to ITWingSDK are documented here.
 
 - Corrected the realtime response model's `Decodable` coding keys so the release builds cleanly on Xcode.
 
+## 1.6.15
+
+- Restored iOS 13 compatibility for the rewarded opt-in close control and optional button labels.
+
 ## 1.6.8
 
 - Match the approved inset Premium paywall hero, plan-card, legal-footer, and rewarded opt-in presentation.
