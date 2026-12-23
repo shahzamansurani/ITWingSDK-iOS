@@ -530,8 +530,8 @@ public struct PaywallConfig: Codable, Sendable {
     public var restoreLabel: String = "Restore purchases"
     public var benefits: [String] = [
         "No banners or full-screen ads",
-        "Unlock all premium features",
-        "Restore purchases on a new device",
+        "Unlock all premium media",
+        "Restore on a new device",
     ]
     public var defaultProductId: String? = nil
 

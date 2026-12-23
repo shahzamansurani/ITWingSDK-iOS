@@ -66,3 +66,7 @@ All notable changes to ITWingSDK are documented here.
 - Platform-aware custom campaign fallback.
 - iOS privacy manifest.
 
+## 1.6.9
+
+- Align paywall fallback benefit copy with the approved Android/iOS design.
+
