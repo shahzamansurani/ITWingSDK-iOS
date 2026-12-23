@@ -211,7 +211,7 @@ private struct RealtimeValueEnvelope<Value: Decodable>: Decodable {
     let children: [ITWingRealtimeChildSnapshot]?
 
     enum CodingKeys: String, CodingKey {
-        case namespace, path, value, version
+        case namespace, path, value, version, children
         case updatedAt = "updated_at"
     }
 }
