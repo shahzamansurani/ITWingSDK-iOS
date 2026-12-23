@@ -6,7 +6,9 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    # macos-14 is the stable hosted runner for the SDK's Xcode 16 toolchain.
+    # Keeping this explicit avoids indefinite macos-15 queueing on the public runner pool.
+    runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
       - name: Resolve package
