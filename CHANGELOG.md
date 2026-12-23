@@ -70,3 +70,7 @@ All notable changes to ITWingSDK are documented here.
 
 - Align paywall fallback benefit copy with the approved Android/iOS design.
 
+## 1.6.10
+
+- Fixed responsive paywall footer, legal links, and plan-specific purchase CTA.
+
