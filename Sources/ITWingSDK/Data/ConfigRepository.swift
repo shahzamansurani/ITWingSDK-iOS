@@ -153,6 +153,27 @@ final class ConfigRepository {
         return responseData?["active"] as? Bool ?? responseData?["success"] as? Bool ?? false
     }
 
+    func realtimeRequest(path: String, method: String, jsonBody: Data? = nil, ifMatch: String? = nil) async throws -> Data? {
+        let response = try await signedRequestRaw(path: path, method: method, body: jsonBody ?? Data(), headers: ifMatch.map { ["If-Match": $0] } ?? [:])
+        if response.statusCode == 204 || response.data.isEmpty { return nil }
+        guard (200..<300).contains(response.statusCode) else {
+            let envelope = (try? JSONSerialization.jsonObject(with: response.data)) as? [String: Any]
+            let error = envelope?["error"] as? [String: Any]
+            // SDK endpoints use the shared `{ error: { message } }` envelope,
+            // while framework authorization/validation responses may expose
+            // their explanation at the root `message` key.
+            let message = (error?["message"] as? String)
+                ?? (envelope?["message"] as? String)
+                ?? "Realtime request failed."
+            throw RealtimeDatabaseError.http(status: response.statusCode, message: message)
+        }
+        let envelope = try JSONSerialization.jsonObject(with: response.data) as? [String: Any]
+        guard envelope?["success"] as? Bool == true, let payload = envelope?["data"] else {
+            throw RealtimeDatabaseError.invalidResponse
+        }
+        return try JSONSerialization.data(withJSONObject: payload, options: [.fragmentsAllowed, .sortedKeys])
+    }
+
     private func postConfig(path: String, lastVersion: Int?) async throws -> ITWingConfig {
         var payload: [String: Any] = [
             "install_id": installId(),
@@ -179,6 +200,13 @@ final class ConfigRepository {
 
     private func signedRequest(path: String, method: String, payload: [String: Any]?) async throws -> Data {
         let body = payload == nil ? Data() : try JSONSerialization.data(withJSONObject: payload ?? [:])
+        let response = try await signedRequestRaw(path: path, method: method, body: body, headers: [:])
+        if response.statusCode == 304 { throw ConfigError.notModified }
+        guard (200..<300).contains(response.statusCode) else { throw ConfigError.http(response.statusCode) }
+        return response.data
+    }
+
+    private func signedRequestRaw(path: String, method: String, body: Data, headers: [String: String]) async throws -> (data: Data, statusCode: Int) {
         let timestamp = ISO8601DateFormatter().string(from: Date())
         let nonce = UUID().uuidString
         let bodyHash = signer.sha256(body)
@@ -205,13 +233,11 @@ final class ConfigRepository {
         request.setValue("ios", forHTTPHeaderField: "X-ITW-Platform")
         request.setValue(Bundle.main.bundleIdentifier ?? "", forHTTPHeaderField: "X-ITW-App-Identifier")
         request.setValue(ITWingSDK.version, forHTTPHeaderField: "X-ITW-SDK-Version")
+        headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
 
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw ConfigError.invalidResponse }
-        if http.statusCode == 304 { throw ConfigError.notModified }
-        guard (200..<300).contains(http.statusCode) else { throw ConfigError.http(http.statusCode) }
-
-        return data
+        return (data, http.statusCode)
     }
 
     private func installId() -> String {

@@ -4,7 +4,7 @@ import UIKit
 
 public enum ITWingSDK {
     /// Semantic version sent to the IT Wing backend with every SDK request.
-    public static let version = "1.6.12"
+    public static let version = "1.6.13"
 
     private static let lock = NSLock()
     private static var repository: ConfigRepository?
@@ -14,6 +14,7 @@ public enum ITWingSDK {
     private static var adsBlockedByPurchaseFlow = false
     private static var dailyPaywallObserver: NSObjectProtocol?
     private static var dailyPaywallInFlight = false
+    private static var dailyPaywallHomeRetryScheduled = false
 
     public static var interstitial = InterstitialManager(configProvider: { currentConfig })
     public static var rewarded = RewardedManager(configProvider: { currentConfig })
@@ -188,6 +189,64 @@ public enum ITWingSDK {
         UserDefaults.standard.set(today, forKey: key)
     }
 
+    /// Daily paywalls are shown only on the app's usable home/landing screen.
+    /// An explicit admin activity target wins; otherwise common startup and
+    /// gated-flow controller names are excluded conservatively.
+    private static func isEligiblePaywallHomeController(_ controller: UIViewController) -> Bool {
+        if isStartupFlowVisible(controller) { return false }
+
+        if let target = config.subscriptions.paywall.dailyShowActivity?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !target.isEmpty {
+            return target == String(describing: type(of: controller))
+        }
+
+        let name = String(describing: type(of: controller)).lowercased()
+        let excludedTokens = [
+            "splash", "onboard", "welcome", "intro", "tutorial", "walkthrough",
+            "permission", "consent", "alert", "picker", "authorization", "terms", "privacy",
+            "login", "signin", "sign_in", "signup", "sign_up", "register", "auth", "setup", "firstlaunch",
+        ]
+        return !excludedTokens.contains { name.contains($0) }
+    }
+
+    private static func isStartupFlowVisible(_ controller: UIViewController) -> Bool {
+        let resourceTokens = [
+            "splash", "onboard", "welcome", "intro", "tutorial", "walkthrough",
+            "permission", "consent", "terms", "privacy", "setup", "firstlaunch",
+        ]
+        let actionTokens = [
+            "next", "get started", "skip tour", "enable permission", "grant access",
+            "allow access", "complete setup", "continue setup",
+        ]
+
+        func visit(_ view: UIView) -> Bool {
+            guard !view.isHidden, view.alpha > 0.01 else { return false }
+            let identifier = view.accessibilityIdentifier?.lowercased() ?? ""
+            if resourceTokens.contains(where: { identifier.contains($0) }) { return true }
+            if let label = view as? UILabel,
+               let text = label.text?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+               actionTokens.contains(where: { text.contains($0) }) { return true }
+            if let button = view as? UIButton,
+               let text = button.title(for: .normal)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+               actionTokens.contains(where: { text.contains($0) }) { return true }
+            return view.subviews.contains(where: visit)
+        }
+
+        let typeName = String(describing: type(of: controller)).lowercased()
+        if resourceTokens.contains(where: { typeName.contains($0) }) { return true }
+        return visit(controller.viewIfLoaded ?? controller.view)
+    }
+
+    @MainActor
+    private static func retryUntilHomeIsVisible() {
+        guard !dailyPaywallHomeRetryScheduled else { return }
+        dailyPaywallHomeRetryScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            dailyPaywallHomeRetryScheduled = false
+            maybePresentDailyPaywall()
+        }
+    }
+
     @MainActor
     private static func maybePresentDailyPaywall() {
         guard #available(iOS 15.0, *),
@@ -202,6 +261,11 @@ public enum ITWingSDK {
               presenter.presentedViewController == nil,
               !presenter.isBeingDismissed,
               presenter.viewIfLoaded?.window != nil else { return }
+
+        guard isEligiblePaywallHomeController(presenter) else {
+            retryUntilHomeIsVisible()
+            return
+        }
 
         if let target = config.subscriptions.paywall.dailyShowActivity?.trimmingCharacters(in: .whitespacesAndNewlines),
            !target.isEmpty,
@@ -218,6 +282,7 @@ public enum ITWingSDK {
             guard UIApplication.shared.applicationState == .active,
                   !FullScreenAdCoordinator.shared.isActive,
                   let currentPresenter = UIApplication.shared.itwingVisibleViewController,
+                  isEligiblePaywallHomeController(currentPresenter),
                   currentPresenter.presentedViewController == nil,
                   currentPresenter.viewIfLoaded?.window != nil else {
                 dailyPaywallInFlight = false

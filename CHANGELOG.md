@@ -2,6 +2,11 @@
 
 All notable changes to ITWingSDK are documented here.
 
+## 1.6.13
+
+- Published the approved full-screen paywall parity updates with matching plan states, legal actions, and purchase/restore feedback.
+- Preserved StoreKit verification, restore, entitlement, and ad suppression behavior.
+
 ## 1.6.8
 
 - Match the approved inset Premium paywall hero, plan-card, legal-footer, and rewarded opt-in presentation.

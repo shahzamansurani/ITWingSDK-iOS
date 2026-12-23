@@ -214,8 +214,8 @@ final class GlassDialogController: UIViewController {
     }
 
     private func buildPremiumActionPresentation() {
-        view.backgroundColor = UIColor.black.withAlphaComponent(0.28)
-        let surface = UIView(); surface.translatesAutoresizingMaskIntoConstraints = false; surface.backgroundColor = .white; surface.layer.cornerRadius = 28; surface.clipsToBounds = true
+        view.backgroundColor = .white
+        let surface = UIView(); surface.translatesAutoresizingMaskIntoConstraints = false; surface.backgroundColor = .white; surface.layer.cornerRadius = 0; surface.clipsToBounds = true
         view.addSubview(surface)
         let stack = UIStackView(); stack.translatesAutoresizingMaskIntoConstraints = false; stack.axis = .vertical; stack.spacing = 12
         surface.addSubview(stack)
@@ -224,14 +224,19 @@ final class GlassDialogController: UIViewController {
         let crown = UIImageView(image: UIImage(systemName: "crown.fill")); crown.translatesAutoresizingMaskIntoConstraints = false; crown.tintColor = UIColor(red: 1, green: 0.70, blue: 0.08, alpha: 1); crown.contentMode = .scaleAspectFit
         let close = UIButton(type: .system); close.translatesAutoresizingMaskIntoConstraints = false; close.setImage(UIImage(systemName: "xmark"), for: .normal); close.tintColor = .secondaryLabel; close.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) { self?.onResult?(.cancelled) } }, for: .touchUpInside)
         hero.addSubview(crown); hero.addSubview(close); stack.addArrangedSubview(hero)
-        NSLayoutConstraint.activate([hero.heightAnchor.constraint(equalToConstant: 150), crown.widthAnchor.constraint(equalToConstant: 108), crown.heightAnchor.constraint(equalToConstant: 92), crown.centerXAnchor.constraint(equalTo: hero.centerXAnchor), crown.centerYAnchor.constraint(equalTo: hero.centerYAnchor), close.trailingAnchor.constraint(equalTo: hero.trailingAnchor, constant: -10), close.topAnchor.constraint(equalTo: hero.topAnchor, constant: 10), close.widthAnchor.constraint(equalToConstant: 42), close.heightAnchor.constraint(equalToConstant: 42)])
-        let heading = UILabel(); heading.text = dialogTitle; heading.textAlignment = .center; heading.numberOfLines = 0; heading.font = .systemFont(ofSize: 28, weight: .bold); heading.textColor = ITWingSDK.uiColor("dialog_title_color", defaultValue: .label); stack.addArrangedSubview(heading)
+        NSLayoutConstraint.activate([hero.heightAnchor.constraint(equalToConstant: 120), crown.widthAnchor.constraint(equalToConstant: 96), crown.heightAnchor.constraint(equalToConstant: 84), crown.centerXAnchor.constraint(equalTo: hero.centerXAnchor), crown.centerYAnchor.constraint(equalTo: hero.centerYAnchor), close.trailingAnchor.constraint(equalTo: hero.trailingAnchor, constant: -16), close.topAnchor.constraint(equalTo: hero.topAnchor, constant: 8), close.widthAnchor.constraint(equalToConstant: 38), close.heightAnchor.constraint(equalToConstant: 38)])
+        let heading = UILabel(); heading.text = dialogTitle; heading.textAlignment = .center; heading.numberOfLines = 0; heading.font = .systemFont(ofSize: 26, weight: .bold); heading.textColor = ITWingSDK.uiColor("dialog_title_color", defaultValue: .label); stack.addArrangedSubview(heading)
         let body = UILabel(); body.text = message; body.textAlignment = .center; body.numberOfLines = 0; body.font = .systemFont(ofSize: 15); body.textColor = ITWingSDK.uiColor("dialog_description_color", defaultValue: .secondaryLabel); stack.addArrangedSubview(body)
+        let benefitStack = UIStackView(); benefitStack.axis = .vertical; benefitStack.spacing = 8
         ["Watch a short ad to continue", "Your reward is granted after completion", "No purchase is required"].forEach { text in
-            let row = UILabel(); row.text = "✓  \(text)"; row.font = .systemFont(ofSize: 14, weight: .medium); row.textColor = .label; row.numberOfLines = 0; stack.addArrangedSubview(row)
+            let row = UIStackView(); row.axis = .horizontal; row.alignment = .center; row.spacing = 12
+            let icon = UILabel(); icon.text = "✓"; icon.textAlignment = .center; icon.font = .systemFont(ofSize: 16, weight: .bold); icon.textColor = ITWingSDK.uiColor("primary", defaultValue: .systemBlue); icon.backgroundColor = ITWingSDK.uiColor("primary", defaultValue: .systemBlue).withAlphaComponent(0.10); icon.layer.cornerRadius = 10; icon.clipsToBounds = true; icon.widthAnchor.constraint(equalToConstant: 34).isActive = true; icon.heightAnchor.constraint(equalToConstant: 34).isActive = true
+            let label = UILabel(); label.text = text; label.font = .systemFont(ofSize: 14, weight: .medium); label.textColor = ITWingSDK.uiColor("dialog_title_color", defaultValue: .label); label.numberOfLines = 0
+            row.addArrangedSubview(icon); row.addArrangedSubview(label); benefitStack.addArrangedSubview(row)
         }
-        let buttons = UIStackView(); buttons.axis = .vertical; buttons.spacing = 10; let watch = button(title: positive, filled: true, result: .positive); let skip = button(title: negative, filled: false, result: .negative); buttons.addArrangedSubview(watch); buttons.addArrangedSubview(skip); stack.addArrangedSubview(buttons)
-        NSLayoutConstraint.activate([surface.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24), surface.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24), surface.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 40), surface.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24), stack.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 22), stack.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -22), stack.topAnchor.constraint(equalTo: surface.topAnchor, constant: 18), stack.bottomAnchor.constraint(equalTo: surface.bottomAnchor, constant: -18)])
+        stack.addArrangedSubview(benefitStack)
+        let buttons = UIStackView(); buttons.axis = .vertical; buttons.spacing = 4; let watch = button(title: positive, filled: true, result: .positive); let skip = button(title: negative, filled: false, result: .negative); skip.layer.borderWidth = 0; skip.backgroundColor = .clear; skip.setTitleColor(ITWingSDK.uiColor("dialog_description_color", defaultValue: .secondaryLabel), for: .normal); buttons.addArrangedSubview(watch); buttons.addArrangedSubview(skip); stack.addArrangedSubview(buttons)
+        NSLayoutConstraint.activate([surface.leadingAnchor.constraint(equalTo: view.leadingAnchor), surface.trailingAnchor.constraint(equalTo: view.trailingAnchor), surface.topAnchor.constraint(equalTo: view.topAnchor), surface.bottomAnchor.constraint(equalTo: view.bottomAnchor), stack.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 22), stack.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -22), stack.topAnchor.constraint(equalTo: surface.topAnchor), stack.bottomAnchor.constraint(equalTo: surface.bottomAnchor, constant: -12)])
         view.layoutIfNeeded(); gradient.frame = hero.bounds
     }
 

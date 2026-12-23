@@ -84,7 +84,7 @@ public final class ITWingSubscriptionManager {
                 await MainActor.run {
                     let message = self.storeKitUnavailableMessage(for: config)
                     self.lastStoreKitMessage = message
-                    ITWingUI.showError(from: presenter, title: "Purchase unavailable", message: message)
+                    ITWingUI.showError(from: presenter, title: "Purchase unavailable", message: "Some plans are temporarily unavailable. Please try again later.")
                 }
                 return false
             }
@@ -153,7 +153,7 @@ public final class ITWingSubscriptionManager {
         } catch {
             if let presenter {
                 await MainActor.run {
-                    ITWingUI.showError(from: presenter, title: "Restore failed", message: error.localizedDescription)
+                    ITWingUI.showError(from: presenter, title: "Restore failed", message: "Could not check your purchases. Please try again.")
                 }
             }
             return false
@@ -285,7 +285,7 @@ public final class ITWingSubscriptionManager {
         guard !productIds.isEmpty else {
             await MainActor.run {
                 self.loadedStoreProductIds = []
-                self.lastStoreKitMessage = "No App Store product IDs are configured in ITWing admin."
+            self.lastStoreKitMessage = "No App Store plans are available right now. Please try again later."
             }
             return [:]
         }
@@ -312,19 +312,17 @@ public final class ITWingSubscriptionManager {
         }
         await MainActor.run {
             self.loadedStoreProductIds = []
-            self.lastStoreKitMessage = "StoreKit could not load App Store products: \(lastError?.localizedDescription ?? "Unknown App Store error")"
+            self.lastStoreKitMessage = "The App Store is temporarily unavailable. Check your connection and try again."
         }
         return [:]
     }
 
     private func storeKitUnavailableMessage(for config: SubscriptionProductConfig) -> String {
-        lastStoreKitMessage?.nonEmpty
-            ?? missingStoreKitProductsMessage([config.productId])
+        "This plan is temporarily unavailable. Please choose another plan or try again later."
     }
 
     private func missingStoreKitProductsMessage(_ productIds: [String]) -> String {
-        let ids = productIds.joined(separator: ", ")
-        return "The App Store did not return product details for \(ids). Confirm the bundle ID, App Store Connect app record, product status, signed build/TestFlight or StoreKit configuration file, Paid Apps agreements, and exact product ID."
+        "Some plans are temporarily unavailable. Please choose another plan or try again later."
     }
 }
 
@@ -416,63 +414,118 @@ private final class ITWingPurchaseViewController: UIViewController {
         let primary = ITWingSDK.uiColor("primary", defaultValue: .systemBlue)
         view.backgroundColor = .white
         let scroll = UIScrollView(); scroll.translatesAutoresizingMaskIntoConstraints = false; scroll.alwaysBounceVertical = true
-        let content = UIStackView(); content.translatesAutoresizingMaskIntoConstraints = false; content.axis = .vertical; content.spacing = 12
+        let content = UIStackView(); content.translatesAutoresizingMaskIntoConstraints = false; content.axis = .vertical; content.spacing = 0
         let surface = UIView(); surface.translatesAutoresizingMaskIntoConstraints = false; surface.backgroundColor = .white; surface.layer.cornerRadius = 0; surface.clipsToBounds = true
-        let footer = UIStackView(); footer.translatesAutoresizingMaskIntoConstraints = false; footer.axis = .vertical; footer.spacing = 6; footer.backgroundColor = .white; footer.isLayoutMarginsRelativeArrangement = true; footer.layoutMargins = UIEdgeInsets(top: 8, left: 22, bottom: 12, right: 22)
-        let purchaseSpinner = UIActivityIndicatorView(style: .medium); purchaseSpinner.color = primary; purchaseSpinner.hidesWhenStopped = true
+        let footer = UIStackView(); footer.translatesAutoresizingMaskIntoConstraints = false; footer.axis = .vertical; footer.spacing = 6; footer.backgroundColor = .white; footer.isLayoutMarginsRelativeArrangement = true; footer.layoutMargins = UIEdgeInsets(top: 6, left: 22, bottom: 8, right: 22)
+        let purchaseSpinner = UIActivityIndicatorView(style: .medium); purchaseSpinner.translatesAutoresizingMaskIntoConstraints = false; purchaseSpinner.color = .white; purchaseSpinner.hidesWhenStopped = true
         scroll.isScrollEnabled = false; scroll.alwaysBounceVertical = false; scroll.showsVerticalScrollIndicator = false; scroll.bounces = false
-        view.addSubview(surface); surface.addSubview(scroll); scroll.addSubview(content); surface.addSubview(footer)
+        let statusBarBackground = UIView(); statusBarBackground.translatesAutoresizingMaskIntoConstraints = false; statusBarBackground.backgroundColor = UIColor(red: 238 / 255, green: 244 / 255, blue: 255 / 255, alpha: 1)
+        view.addSubview(statusBarBackground); view.addSubview(surface); surface.addSubview(scroll); scroll.addSubview(content); surface.addSubview(footer)
+        NSLayoutConstraint.activate([
+            statusBarBackground.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            statusBarBackground.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            statusBarBackground.topAnchor.constraint(equalTo: view.topAnchor),
+            statusBarBackground.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+        ])
 
-        let top = UIView(); top.translatesAutoresizingMaskIntoConstraints = false
-        let heroGradient = CAGradientLayer(); heroGradient.colors = [UIColor(red: 0.81, green: 0.89, blue: 1, alpha: 1).cgColor, UIColor(red: 0.96, green: 0.98, blue: 1, alpha: 1).cgColor]; heroGradient.startPoint = CGPoint(x: 0.5, y: 0); heroGradient.endPoint = CGPoint(x: 0.5, y: 1); top.layer.insertSublayer(heroGradient, at: 0)
-        let crown = UIImageView(image: UIImage(systemName: "crown.fill")); crown.translatesAutoresizingMaskIntoConstraints = false; crown.tintColor = UIColor(red: 1.0, green: 0.70, blue: 0.08, alpha: 1); crown.contentMode = .scaleAspectFit
-        let close = UIButton(type: .system); close.translatesAutoresizingMaskIntoConstraints = false; close.setImage(UIImage(systemName: "xmark"), for: .normal); close.tintColor = .secondaryLabel; close.accessibilityLabel = "Close paywall"; close.addAction(UIAction { [weak self] _ in self?.dismissResult(false) }, for: .touchUpInside)
-        top.addSubview(crown); top.addSubview(close)
-        NSLayoutConstraint.activate([top.heightAnchor.constraint(equalToConstant: 156), crown.widthAnchor.constraint(equalToConstant: 126), crown.heightAnchor.constraint(equalToConstant: 110), crown.centerXAnchor.constraint(equalTo: top.centerXAnchor), crown.centerYAnchor.constraint(equalTo: top.centerYAnchor), close.trailingAnchor.constraint(equalTo: top.trailingAnchor, constant: -10), close.topAnchor.constraint(equalTo: top.topAnchor, constant: 10), close.widthAnchor.constraint(equalToConstant: 44), close.heightAnchor.constraint(equalToConstant: 44)])
-        content.addArrangedSubview(top)
+        // Keep the iOS hero asset identical to Android. Drawing the same
+        // vector paths here avoids SF Symbol/device-version differences.
+        let top = ITWingPaywallHeroView(); top.translatesAutoresizingMaskIntoConstraints = false
+        let close = UIButton(type: .system); close.translatesAutoresizingMaskIntoConstraints = false; close.setImage(UIImage(systemName: "xmark"), for: .normal); close.tintColor = .label; close.backgroundColor = .white; close.layer.cornerRadius = 19; close.layer.borderWidth = 1; close.layer.borderColor = UIColor.black.withAlphaComponent(0.10).cgColor; close.accessibilityLabel = "Close paywall"; close.addAction(UIAction { [weak self] _ in self?.dismissResult(false) }, for: .touchUpInside)
+        top.addSubview(close)
+        NSLayoutConstraint.activate([top.heightAnchor.constraint(equalToConstant: 120), close.trailingAnchor.constraint(equalTo: top.trailingAnchor, constant: -16), close.topAnchor.constraint(equalTo: top.topAnchor, constant: 8), close.widthAnchor.constraint(equalToConstant: 38), close.heightAnchor.constraint(equalToConstant: 38)])
+        content.addArrangedSubview(top); content.setCustomSpacing(8, after: top)
 
-        let heading = label(paywall.headline, size: 32, weight: .bold, color: ITWingSDK.uiColor("premium_title_color", defaultValue: .label)); heading.textAlignment = .center; heading.numberOfLines = 0; content.addArrangedSubview(heading)
-        let subtitle = label(paywall.subtitle, size: 15, weight: .regular, color: ITWingSDK.uiColor("premium_text_color", defaultValue: .secondaryLabel)); subtitle.textAlignment = .center; subtitle.numberOfLines = 0; content.addArrangedSubview(subtitle)
-
-        let benefits = UIStackView(); benefits.axis = .vertical; benefits.spacing = 8
-        for benefit in paywall.benefits.prefix(5) {
-            let row = UIStackView(); row.axis = .horizontal; row.alignment = .center; row.spacing = 10
-            let icon = UIImageView(image: UIImage(systemName: "checkmark.circle.fill")); icon.tintColor = primary; icon.translatesAutoresizingMaskIntoConstraints = false
-            let text = label(benefit, size: 14, weight: .medium, color: .label); text.numberOfLines = 0
-            row.addArrangedSubview(icon); row.addArrangedSubview(text); icon.widthAnchor.constraint(equalToConstant: 28).isActive = true; icon.heightAnchor.constraint(equalToConstant: 28).isActive = true; benefits.addArrangedSubview(row)
+        let titleColor = ITWingSDK.uiColor("dialog_title_color", defaultValue: .label)
+        let heading = label(paywall.headline, size: 26, weight: .bold, color: titleColor); heading.textAlignment = .center; heading.numberOfLines = 0
+        if paywall.headline.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("Go Premium") == .orderedSame {
+            let styled = NSMutableAttributedString(string: "Go Premium", attributes: [.font: UIFont.boldSystemFont(ofSize: 26), .foregroundColor: titleColor])
+            styled.addAttribute(.foregroundColor, value: primary, range: NSRange(location: 3, length: 7))
+            heading.attributedText = styled
         }
-        content.addArrangedSubview(benefits)
+        content.addArrangedSubview(heading); content.setCustomSpacing(4, after: heading)
+        let subtitle = label(paywall.subtitle, size: 14, weight: .regular, color: ITWingSDK.uiColor("premium_text_color", defaultValue: .secondaryLabel)); subtitle.textAlignment = .center; subtitle.numberOfLines = 0; content.addArrangedSubview(subtitle); content.setCustomSpacing(8, after: subtitle)
 
-        let planTitle = label("Choose your plan", size: 17, weight: .bold, color: .label); content.addArrangedSubview(planTitle)
-        let plans = UIStackView(); plans.axis = .vertical; plans.spacing = 10; content.addArrangedSubview(plans)
+        let benefits = UIStackView(); benefits.axis = .vertical; benefits.spacing = 0
+        for benefit in paywall.benefits.prefix(5) {
+            let row = UIStackView(); row.axis = .horizontal; row.alignment = .center; row.spacing = 10; row.isLayoutMarginsRelativeArrangement = true; row.layoutMargins = UIEdgeInsets(top: 4, left: 0, bottom: 4, right: 0)
+            let icon = ITWingPaywallBenefitIcon(color: primary)
+            let text = label(benefit, size: 14, weight: .medium, color: titleColor); text.numberOfLines = 0
+            row.addArrangedSubview(icon); row.addArrangedSubview(text); icon.widthAnchor.constraint(equalToConstant: 34).isActive = true; icon.heightAnchor.constraint(equalToConstant: 34).isActive = true; benefits.addArrangedSubview(row)
+        }
+        content.addArrangedSubview(benefits); content.setCustomSpacing(10, after: benefits)
+
+        let planTitle = label("Choose your plan", size: 17, weight: .bold, color: titleColor); content.addArrangedSubview(planTitle); content.setCustomSpacing(6, after: planTitle)
+        let plans = UIStackView(); plans.axis = .vertical; plans.spacing = 10; content.addArrangedSubview(plans); content.setCustomSpacing(8, after: plans)
         var planRows: [UIView] = []; var selection = configs.firstIndex { $0.id == paywall.defaultProductId || $0.productId == paywall.defaultProductId } ?? 0; var purchaseButton: UIButton!
         func selectPlan(_ index: Int) {
             selection = max(0, min(index, configs.count - 1))
-            for (rowIndex, row) in planRows.enumerated() { let selected = rowIndex == selection; row.layer.borderColor = (selected ? primary : UIColor.separator).cgColor; row.layer.borderWidth = selected ? 2 : 1; row.backgroundColor = selected ? primary.withAlphaComponent(0.08) : .white; if let radio = row.viewWithTag(909) as? UIButton { radio.setImage(UIImage(systemName: selected ? "checkmark.circle.fill" : "circle"), for: .normal); radio.tintColor = selected ? primary : .secondaryLabel } }
+            for (rowIndex, row) in planRows.enumerated() { let selected = rowIndex == selection; row.layer.borderColor = (selected ? primary : UIColor(red: 220 / 255, green: 226 / 255, blue: 237 / 255, alpha: 1)).cgColor; row.layer.borderWidth = selected ? 2 : 1; row.backgroundColor = selected ? primary.withAlphaComponent(0.08) : .white; if let radio = row.viewWithTag(909) as? UIButton { radio.setImage(paywallRadioImage(selected: selected, color: primary), for: .normal) } }
             let config = configs[selection]; let owned = activeSubscription?.productId == config.productId; purchaseButton.setTitle(owned ? "Active purchase" : actionTitle(for: config), for: .normal); purchaseButton.isEnabled = !owned; purchaseButton.alpha = owned ? 0.72 : 1
         }
         for (index, config) in configs.enumerated() {
             let product = storeProducts[config.productId]; let row = UIView(); row.translatesAutoresizingMaskIntoConstraints = false; row.layer.cornerRadius = 17; row.clipsToBounds = true; row.isAccessibilityElement = true
             let radio = UIButton(type: .system); radio.translatesAutoresizingMaskIntoConstraints = false; radio.tag = 909; radio.addAction(UIAction { _ in selectPlan(index) }, for: .touchUpInside)
-            let name = label(config.name.nonEmpty ?? product?.displayName ?? config.productId, size: 16, weight: .bold, color: .label); name.numberOfLines = 2
-            let price = label(product?.displayPrice ?? configuredPrice(config), size: 18, weight: .bold, color: primary); price.textAlignment = .right; price.numberOfLines = 2; price.setContentCompressionResistancePriority(.required, for: .horizontal)
+            let name = label(config.name.nonEmpty ?? product?.displayName ?? config.productId, size: 16, weight: .bold, color: .label); name.numberOfLines = 1; name.lineBreakMode = .byTruncatingTail
+            let price = label(product?.displayPrice ?? configuredPrice(config), size: 13, weight: .bold, color: primary); price.textAlignment = .right; price.numberOfLines = 2; price.setContentCompressionResistancePriority(.required, for: .horizontal)
             let period = label(config.productType == "inapp" || config.billingPeriod == "lifetime" ? "One-time purchase" : periodLabel(config: config, product: product), size: 12, weight: .regular, color: .secondaryLabel); period.textAlignment = .right
-            let copy = UIStackView(arrangedSubviews: [name, period]); copy.axis = .vertical; copy.alignment = .fill; copy.spacing = 2
-            let line = UIStackView(arrangedSubviews: [radio, copy, price]); line.translatesAutoresizingMaskIntoConstraints = false; line.axis = .horizontal; line.alignment = .center; line.spacing = 10; row.addSubview(line)
-            NSLayoutConstraint.activate([radio.widthAnchor.constraint(equalToConstant: 24), radio.heightAnchor.constraint(equalToConstant: 44), line.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 12), line.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -14), line.topAnchor.constraint(equalTo: row.topAnchor, constant: 8), line.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -8)])
-            let offer = offerText(config: config, product: product); if let offer { name.text = "\(name.text ?? "")  ·  \(offer)" }
+            let nameRow = UIStackView(arrangedSubviews: [name]); nameRow.axis = .horizontal; nameRow.alignment = .center; nameRow.spacing = 8
+            if let offer = offerText(config: config, product: product) {
+                let offerLabel = ITWingInsetLabel()
+                offerLabel.text = offer
+                offerLabel.font = .systemFont(ofSize: 10, weight: .bold)
+                offerLabel.textColor = primary
+                offerLabel.contentInsets = UIEdgeInsets(top: 3, left: 6, bottom: 3, right: 6)
+                offerLabel.backgroundColor = primary.withAlphaComponent(0.10)
+                offerLabel.layer.cornerRadius = 6
+                offerLabel.clipsToBounds = true
+                offerLabel.textAlignment = .center
+                offerLabel.setContentHuggingPriority(.required, for: .horizontal)
+                nameRow.addArrangedSubview(offerLabel)
+            }
+            let copy = UIStackView(arrangedSubviews: [nameRow, period]); copy.axis = .vertical; copy.alignment = .fill; copy.spacing = 2
+            let pricePeriod = label(pricePeriodLabel(config), size: 12, weight: .regular, color: .secondaryLabel); pricePeriod.textAlignment = .right
+            let priceStack = UIStackView(arrangedSubviews: [price, pricePeriod]); priceStack.axis = .vertical; priceStack.alignment = .trailing; priceStack.spacing = 1; priceStack.setContentHuggingPriority(.required, for: .horizontal)
+            let line = UIStackView(arrangedSubviews: [radio, copy, priceStack]); line.translatesAutoresizingMaskIntoConstraints = false; line.axis = .horizontal; line.alignment = .center; line.spacing = 8; row.addSubview(line)
+            NSLayoutConstraint.activate([radio.widthAnchor.constraint(equalToConstant: 22), radio.heightAnchor.constraint(equalToConstant: 44), line.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 12), line.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -12), line.topAnchor.constraint(equalTo: row.topAnchor, constant: 8), line.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -8)])
             row.accessibilityLabel = "\(name.text ?? "Plan"), \(price.text ?? "")"; planRows.append(row); plans.addArrangedSubview(row)
         }
-        statusLabel.numberOfLines = 0; statusLabel.font = .systemFont(ofSize: 13, weight: .semibold); statusLabel.textColor = primary; statusLabel.isHidden = activeSubscription == nil && storeKitMessage?.nonEmpty == nil; statusLabel.text = activeSubscription == nil ? storeKitMessage?.nonEmpty : activeDescription(); content.addArrangedSubview(statusLabel)
+        statusLabel.numberOfLines = 0; statusLabel.font = .systemFont(ofSize: 13, weight: .semibold); statusLabel.textAlignment = .center; statusLabel.layer.cornerRadius = 10; statusLabel.layer.masksToBounds = true; statusLabel.isHidden = activeSubscription == nil && storeKitMessage?.nonEmpty == nil; statusLabel.text = activeSubscription == nil ? storeKitMessage?.nonEmpty : activeDescription(); if statusLabel.isHidden == false { statusLabel.textColor = primary; footer.addArrangedSubview(statusLabel) }
         let terms = label("", size: 12, weight: .regular, color: .secondaryLabel); terms.numberOfLines = 0; terms.textAlignment = .center; content.addArrangedSubview(terms)
-        purchaseButton = filledButton(title: paywall.ctaLabel, color: primary); purchaseButton.heightAnchor.constraint(equalToConstant: 56).isActive = true; footer.addArrangedSubview(purchaseSpinner); footer.addArrangedSubview(purchaseButton)
+        purchaseButton = filledButton(title: paywall.ctaLabel, color: primary); purchaseButton.addSubview(purchaseSpinner); NSLayoutConstraint.activate([purchaseSpinner.centerYAnchor.constraint(equalTo: purchaseButton.centerYAnchor), purchaseSpinner.leadingAnchor.constraint(equalTo: purchaseButton.leadingAnchor, constant: 18)]); footer.addArrangedSubview(purchaseButton)
+        func showStatus(_ message: String, error: Bool = false, transient: Bool = false) { statusLabel.isHidden = false; statusLabel.text = message; statusLabel.textColor = error ? .systemRed : primary; statusLabel.backgroundColor = error ? UIColor.systemRed.withAlphaComponent(0.08) : .clear; if statusLabel.superview == nil { footer.insertArrangedSubview(statusLabel, at: 0) }; if transient { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak statusLabel] in statusLabel?.isHidden = true } } }
         func updateTerms() { let config = configs[selection]; terms.text = config.productType == "inapp" || config.billingPeriod == "lifetime" ? "Pay once for lifetime access.\nNo automatic renewal." : "Subscription renews automatically at the displayed price.\nCancel anytime in your App Store account settings." }
-        purchaseButton.addAction(UIAction { [weak self, weak purchaseButton] _ in guard let self else { return }; let config = configs[selection]; purchaseButton?.isEnabled = false; purchaseSpinner.startAnimating(); purchaseButton?.setTitle("Opening App Store…", for: .normal); self.statusLabel.isHidden = false; self.statusLabel.text = "Opening secure App Store checkout…"; Task { let success = await self.purchase(config, self); await MainActor.run { if success { purchaseSpinner.stopAnimating(); self.dismissResult(true) } else { purchaseSpinner.stopAnimating(); purchaseButton?.isEnabled = true; purchaseButton?.setTitle(self.actionTitle(for: config), for: .normal); self.statusLabel.text = "The purchase was not completed. You can retry or restore an existing purchase." } } } }, for: .touchUpInside)
-        let restoreButton = legalButton(title: paywall.restoreLabel, primary: primary); restoreButton.addAction(UIAction { [weak self, weak restoreButton] _ in guard let self else { return }; restoreButton?.isEnabled = false; purchaseSpinner.startAnimating(); restoreButton?.setTitle("Checking…", for: .normal); self.statusLabel.isHidden = false; self.statusLabel.text = "Checking your App Store purchases…"; Task { let restored = await self.restore(self); await MainActor.run { purchaseSpinner.stopAnimating(); restoreButton?.isEnabled = true; restoreButton?.setTitle(restored ? "Restored" : self.paywall.restoreLabel, for: .normal); self.statusLabel.isHidden = false; self.statusLabel.text = restored ? "Your purchase was restored successfully." : "No active purchase was found on this App Store account."; if restored { self.deliver(true) } } } }, for: .touchUpInside)
+        purchaseButton.addAction(UIAction { [weak self, weak purchaseButton] _ in guard let self else { return }; let config = configs[selection]; purchaseButton?.isEnabled = false; purchaseSpinner.startAnimating(); purchaseButton?.setTitle("Opening App Store…", for: .normal); showStatus("Opening secure App Store checkout…"); Task { let success = await self.purchase(config, self); await MainActor.run { if success { purchaseSpinner.stopAnimating(); self.dismissResult(true) } else { purchaseSpinner.stopAnimating(); purchaseButton?.isEnabled = true; purchaseButton?.setTitle(self.actionTitle(for: config), for: .normal); showStatus("The purchase could not be completed. Please try again.", error: true, transient: true) } } } }, for: .touchUpInside)
+        let restoreButton = legalButton(title: paywall.restoreLabel, primary: primary); let restoreSpinner = UIActivityIndicatorView(style: .medium); restoreSpinner.translatesAutoresizingMaskIntoConstraints = false; restoreSpinner.color = primary; restoreSpinner.hidesWhenStopped = true; restoreButton.addSubview(restoreSpinner); NSLayoutConstraint.activate([restoreSpinner.centerYAnchor.constraint(equalTo: restoreButton.centerYAnchor), restoreSpinner.trailingAnchor.constraint(equalTo: restoreButton.trailingAnchor, constant: -4)]); restoreButton.addAction(UIAction { [weak self, weak restoreButton] _ in guard let self else { return }; restoreButton?.isEnabled = false; restoreSpinner.startAnimating(); restoreButton?.setTitle("Checking…", for: .normal); showStatus("Checking your App Store purchases…"); Task { let restored = await self.restore(self); await MainActor.run { restoreSpinner.stopAnimating(); restoreButton?.isEnabled = true; restoreButton?.setTitle(restored ? "Restored" : self.paywall.restoreLabel, for: .normal); showStatus(restored ? "Your purchase was restored successfully." : "No active purchase was found on this App Store account.", error: !restored, transient: true); if restored { self.deliver(true) } } } }, for: .touchUpInside)
         let legalLinks = UIStackView(); legalLinks.axis = .horizontal; legalLinks.alignment = .center; legalLinks.distribution = .fillEqually; legalLinks.spacing = 4; let privacy = legalButton(title: "Privacy", primary: primary); privacy.addAction(UIAction { [weak self] _ in self?.presentLegal(kind: "privacy", title: "Privacy Policy") }, for: .touchUpInside); let termsLink = legalButton(title: "Terms of Use", primary: primary); termsLink.addAction(UIAction { [weak self] _ in self?.presentLegal(kind: "terms", title: "Terms of Use") }, for: .touchUpInside); legalLinks.addArrangedSubview(restoreButton); legalLinks.addArrangedSubview(termsLink); legalLinks.addArrangedSubview(privacy); footer.addArrangedSubview(legalLinks)
-        NSLayoutConstraint.activate([surface.leadingAnchor.constraint(equalTo: view.leadingAnchor), surface.trailingAnchor.constraint(equalTo: view.trailingAnchor), surface.topAnchor.constraint(equalTo: view.topAnchor), surface.bottomAnchor.constraint(equalTo: view.bottomAnchor), scroll.leadingAnchor.constraint(equalTo: surface.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: surface.trailingAnchor), scroll.topAnchor.constraint(equalTo: surface.topAnchor), scroll.bottomAnchor.constraint(equalTo: footer.topAnchor), footer.leadingAnchor.constraint(equalTo: surface.leadingAnchor), footer.trailingAnchor.constraint(equalTo: surface.trailingAnchor), footer.bottomAnchor.constraint(equalTo: surface.bottomAnchor), content.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 22), content.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -22), content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 0), content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -16), content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -44)])
-        view.layoutIfNeeded(); heroGradient.frame = top.bounds
+        NSLayoutConstraint.activate([surface.leadingAnchor.constraint(equalTo: view.leadingAnchor), surface.trailingAnchor.constraint(equalTo: view.trailingAnchor), surface.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), surface.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor), scroll.leadingAnchor.constraint(equalTo: surface.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: surface.trailingAnchor), scroll.topAnchor.constraint(equalTo: surface.topAnchor), scroll.bottomAnchor.constraint(equalTo: footer.topAnchor), footer.leadingAnchor.constraint(equalTo: surface.leadingAnchor), footer.trailingAnchor.constraint(equalTo: surface.trailingAnchor), footer.bottomAnchor.constraint(equalTo: surface.bottomAnchor), content.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 22), content.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -22), content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 0), content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -16), content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -44)])
+        view.layoutIfNeeded(); top.setNeedsDisplay()
         selectPlan(selection); updateTerms()
+    }
+
+    private func paywallRadioImage(selected: Bool, color: UIColor) -> UIImage {
+        let size = CGSize(width: 24, height: 24)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            let circle = CGRect(x: 2, y: 2, width: 20, height: 20)
+            if selected {
+                color.setFill()
+                UIBezierPath(ovalIn: circle).fill()
+                UIColor.white.setStroke()
+                let check = UIBezierPath()
+                check.lineWidth = 2
+                check.lineCapStyle = .round
+                check.lineJoinStyle = .round
+                check.move(to: CGPoint(x: 7.2, y: 12.2))
+                check.addLine(to: CGPoint(x: 10.5, y: 15.2))
+                check.addLine(to: CGPoint(x: 16.8, y: 8.8))
+                check.stroke()
+            } else {
+                UIColor(red: 158 / 255, green: 176 / 255, blue: 201 / 255, alpha: 1).setStroke()
+                let outline = UIBezierPath(ovalIn: circle)
+                outline.lineWidth = 1.5
+                outline.stroke()
+            }
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -579,6 +632,17 @@ private final class ITWingPurchaseViewController: UIViewController {
         return period.value == 1 ? unit.capitalized : "\(period.value) \(unit)"
     }
 
+    private func pricePeriodLabel(_ config: SubscriptionProductConfig) -> String {
+        if config.productType.lowercased() == "inapp" || config.billingPeriod.lowercased() == "lifetime" {
+            return "one-time"
+        }
+        switch config.billingPeriod.lowercased() {
+        case "weekly", "week", "p1w": return "/ week"
+        case "yearly", "annual", "year", "p1y": return "/ year"
+        default: return "/ month"
+        }
+    }
+
     private func activeDescription() -> String {
         guard let activeSubscription else { return "" }
         let expiry = activeSubscription.expiryText
@@ -612,10 +676,10 @@ private final class ITWingPurchaseViewController: UIViewController {
         let button = UIButton(type: .system)
         button.setTitle(title, for: .normal)
         button.setTitleColor(.white, for: .normal)
-        button.titleLabel?.font = .systemFont(ofSize: 15, weight: .bold)
+        button.titleLabel?.font = .systemFont(ofSize: 16, weight: .bold)
         button.backgroundColor = color
-        button.layer.cornerRadius = 12
-        button.heightAnchor.constraint(equalToConstant: 46).isActive = true
+        button.layer.cornerRadius = 20
+        button.heightAnchor.constraint(equalToConstant: 54).isActive = true
         return button
     }
 
@@ -825,6 +889,75 @@ private extension String {
         let value = trimmingCharacters(in: .whitespacesAndNewlines)
         return value.isEmpty ? nil : value
     }
+}
+
+private final class ITWingPaywallHeroView: UIView {
+    override func draw(_ rect: CGRect) {
+        guard let context = UIGraphicsGetCurrentContext(), rect.width > 0, rect.height > 0 else { return }
+        let colors = [
+            UIColor(red: 0.81, green: 0.88, blue: 1.00, alpha: 1).cgColor,
+            UIColor(red: 0.91, green: 0.95, blue: 1.00, alpha: 1).cgColor,
+            UIColor(red: 0.97, green: 0.99, blue: 1.00, alpha: 1).cgColor,
+        ] as CFArray
+        let locations: [CGFloat] = [0, 0.52, 1]
+        if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: locations) {
+            context.drawLinearGradient(gradient, start: CGPoint(x: rect.midX, y: rect.minY), end: CGPoint(x: rect.midX, y: rect.maxY), options: [])
+        }
+
+        context.saveGState()
+        context.scaleBy(x: rect.width / 360, y: rect.height / 156)
+        func makePath(_ draw: (UIBezierPath) -> Void) -> UIBezierPath {
+            let path = UIBezierPath()
+            draw(path)
+            return path
+        }
+        let cloudLayers: [(UIBezierPath, UIColor)] = [
+            (makePath { path in
+                path.move(to: CGPoint(x: 0, y: 108)); path.addCurve(to: CGPoint(x: 66, y: 108), controlPoint1: CGPoint(x: 24, y: 91), controlPoint2: CGPoint(x: 44, y: 94)); path.addCurve(to: CGPoint(x: 137, y: 108), controlPoint1: CGPoint(x: 82, y: 82), controlPoint2: CGPoint(x: 119, y: 80)); path.addCurve(to: CGPoint(x: 208, y: 109), controlPoint1: CGPoint(x: 159, y: 83), controlPoint2: CGPoint(x: 194, y: 87)); path.addCurve(to: CGPoint(x: 286, y: 111), controlPoint1: CGPoint(x: 235, y: 84), controlPoint2: CGPoint(x: 270, y: 88)); path.addCurve(to: CGPoint(x: 360, y: 110), controlPoint1: CGPoint(x: 307, y: 91), controlPoint2: CGPoint(x: 340, y: 93)); path.addLine(to: CGPoint(x: 360, y: 156)); path.addLine(to: CGPoint(x: 0, y: 156)); path.close()
+            }, UIColor(red: 0.92, green: 0.95, blue: 1, alpha: 1)),
+            (makePath { path in
+                path.move(to: CGPoint(x: 0, y: 124)); path.addCurve(to: CGPoint(x: 69, y: 126), controlPoint1: CGPoint(x: 23, y: 108), controlPoint2: CGPoint(x: 48, y: 109)); path.addCurve(to: CGPoint(x: 140, y: 127), controlPoint1: CGPoint(x: 89, y: 103), controlPoint2: CGPoint(x: 121, y: 105)); path.addCurve(to: CGPoint(x: 211, y: 128), controlPoint1: CGPoint(x: 163, y: 104), controlPoint2: CGPoint(x: 194, y: 106)); path.addCurve(to: CGPoint(x: 283, y: 128), controlPoint1: CGPoint(x: 236, y: 105), controlPoint2: CGPoint(x: 266, y: 108)); path.addCurve(to: CGPoint(x: 360, y: 128), controlPoint1: CGPoint(x: 304, y: 109), controlPoint2: CGPoint(x: 340, y: 111)); path.addLine(to: CGPoint(x: 360, y: 156)); path.addLine(to: CGPoint(x: 0, y: 156)); path.close()
+            }, UIColor(red: 0.98, green: 0.99, blue: 1, alpha: 1)),
+            (makePath { path in
+                path.move(to: CGPoint(x: 0, y: 145)); path.addCurve(to: CGPoint(x: 74, y: 146), controlPoint1: CGPoint(x: 25, y: 127), controlPoint2: CGPoint(x: 51, y: 130)); path.addCurve(to: CGPoint(x: 145, y: 146), controlPoint1: CGPoint(x: 97, y: 124), controlPoint2: CGPoint(x: 128, y: 127)); path.addCurve(to: CGPoint(x: 216, y: 147), controlPoint1: CGPoint(x: 169, y: 126), controlPoint2: CGPoint(x: 198, y: 127)); path.addCurve(to: CGPoint(x: 289, y: 147), controlPoint1: CGPoint(x: 242, y: 127), controlPoint2: CGPoint(x: 270, y: 130)); path.addCurve(to: CGPoint(x: 360, y: 145), controlPoint1: CGPoint(x: 311, y: 129), controlPoint2: CGPoint(x: 339, y: 130)); path.addLine(to: CGPoint(x: 360, y: 156)); path.addLine(to: CGPoint(x: 0, y: 156)); path.close()
+            }, UIColor.white.withAlphaComponent(0.78)),
+        ]
+        cloudLayers.forEach { $0.1.setFill(); $0.0.fill() }
+        context.restoreGState()
+
+        context.saveGState()
+        let crownWidth = min(96, rect.width * 0.32)
+        let crownHeight = crownWidth * 110 / 126
+        context.translateBy(x: (rect.width - crownWidth) / 2, y: (rect.height - crownHeight) / 2)
+        context.scaleBy(x: crownWidth / 126, y: crownHeight / 110)
+        let crown = UIBezierPath()
+        crown.move(to: CGPoint(x: 18, y: 33)); crown.addLine(to: CGPoint(x: 36, y: 49)); crown.addLine(to: CGPoint(x: 52, y: 14)); crown.addLine(to: CGPoint(x: 63, y: 45)); crown.addLine(to: CGPoint(x: 79, y: 14)); crown.addLine(to: CGPoint(x: 91, y: 49)); crown.addLine(to: CGPoint(x: 109, y: 33)); crown.addLine(to: CGPoint(x: 101, y: 78)); crown.addLine(to: CGPoint(x: 25, y: 78)); crown.close()
+        UIColor(red: 1, green: 0.765, blue: 0.176, alpha: 1).setFill(); crown.fill()
+        UIColor(red: 0.961, green: 0.62, blue: 0.043, alpha: 1).setStroke(); crown.lineWidth = 2; crown.stroke()
+        let base = UIBezierPath(); base.move(to: CGPoint(x: 25, y: 78)); base.addLine(to: CGPoint(x: 101, y: 78)); base.addLine(to: CGPoint(x: 97, y: 92)); base.addLine(to: CGPoint(x: 29, y: 92)); base.close(); UIColor(red: 1, green: 0.851, blue: 0.353, alpha: 1).setFill(); base.fill()
+        let jewel = UIBezierPath(); jewel.move(to: CGPoint(x: 63, y: 37)); jewel.addLine(to: CGPoint(x: 72, y: 47)); jewel.addLine(to: CGPoint(x: 63, y: 58)); jewel.addLine(to: CGPoint(x: 54, y: 47)); jewel.close(); UIColor(red: 0.184, green: 0.42, blue: 1, alpha: 1).setFill(); jewel.fill(); UIColor.white.setStroke(); jewel.lineWidth = 2; jewel.stroke()
+        let highlight = UIBezierPath(); highlight.move(to: CGPoint(x: 36, y: 49)); highlight.addLine(to: CGPoint(x: 52, y: 14)); highlight.addLine(to: CGPoint(x: 63, y: 45)); highlight.addLine(to: CGPoint(x: 79, y: 14)); highlight.addLine(to: CGPoint(x: 91, y: 49)); highlight.addLine(to: CGPoint(x: 81, y: 41)); highlight.addLine(to: CGPoint(x: 72, y: 53)); highlight.addLine(to: CGPoint(x: 63, y: 35)); highlight.addLine(to: CGPoint(x: 53, y: 53)); highlight.addLine(to: CGPoint(x: 44, y: 41)); highlight.close(); UIColor(red: 1, green: 0.941, blue: 0.651, alpha: 1).setFill(); highlight.fill()
+        UIColor(red: 0.961, green: 0.62, blue: 0.043, alpha: 1).setFill()
+        [CGPoint(x: 27, y: 32), CGPoint(x: 53, y: 12), CGPoint(x: 79, y: 12), CGPoint(x: 109, y: 32)].forEach { point in
+            UIBezierPath(ovalIn: CGRect(x: point.x - 6, y: point.y - 6, width: 12, height: 12)).fill()
+        }
+        context.restoreGState()
+    }
+}
+
+private final class ITWingPaywallBenefitIcon: UILabel {
+    init(color: UIColor) {
+        super.init(frame: .zero)
+        text = "✓"
+        textAlignment = .center
+        font = .systemFont(ofSize: 13, weight: .bold)
+        textColor = color
+        backgroundColor = color.withAlphaComponent(0.10)
+        layer.cornerRadius = 10
+        clipsToBounds = true
+    }
+
+    required init?(coder: NSCoder) { nil }
 }
 
 private final class ITWingInsetLabel: UILabel {
