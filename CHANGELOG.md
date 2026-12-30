@@ -2,6 +2,11 @@
 
 All notable changes to ITWingSDK are documented here.
 
+## 1.7.1
+
+- Fixed the rewarded AdMob initialization race: rewarded requests now wait for Google Mobile Ads readiness before loading.
+- Retained custom creative fallback only after an AdMob load or presentation failure and added clearer rewarded-load failure telemetry.
+
 ## 1.7.0
 
 - Restored AdMob-first rewarded delivery when custom creatives are configured as fallbacks.
