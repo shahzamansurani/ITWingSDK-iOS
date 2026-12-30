@@ -9,6 +9,7 @@ public enum ITWingSDK {
     private static let lock = NSLock()
     private static var repository: ConfigRepository?
     private static var currentConfig: ITWingConfig = .empty
+    private static var mobileAdsReady = false
     private static var adsBlockedByHost = false
     private static var adsBlockedByEntitlement = false
     private static var adsBlockedByPurchaseFlow = false
@@ -48,7 +49,7 @@ public enum ITWingSDK {
                 await MainActor.run { maybePresentDailyPaywall() }
                 AnalyticsClient.shared.track("sdk_cached_config_loaded", properties: ["config_version": cached.configVersion])
                 await MainActor.run {
-                    MobileAds.shared.start(completionHandler: nil)
+                    MobileAds.shared.start { _ in markMobileAdsReady() }
                     appOpen.startAutomaticPresentation()
                 }
             }
@@ -60,7 +61,7 @@ public enum ITWingSDK {
                 await MainActor.run { maybePresentDailyPaywall() }
                 AnalyticsClient.shared.track("sdk_config_loaded", properties: ["config_version": remote.configVersion])
                 await MainActor.run {
-                    MobileAds.shared.start(completionHandler: nil)
+                    MobileAds.shared.start { _ in markMobileAdsReady() }
                     if remote.notifications.promptForPermission {
                         ITWingNotificationManager.shared.requestPermission()
                     }
@@ -322,6 +323,21 @@ public enum ITWingSDK {
         return currentConfig.ads.globalEnabled && !adsBlockedByEntitlement && !adsBlockedByPurchaseFlow
     }
 
+    /// Rewarded managers must not issue a request until the Google Mobile Ads
+    /// SDK has completed startup.  Custom fallback should only be selected
+    /// after a genuine AdMob attempt, not while initialization is still racing.
+    static func isMobileAdsReady() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return mobileAdsReady
+    }
+
+    private static func markMobileAdsReady() {
+        lock.lock()
+        mobileAdsReady = true
+        lock.unlock()
+    }
+
     static func setPremiumAdsBlocked(_ blocked: Bool) {
         lock.lock()
         let changed = adsBlockedByEntitlement != blocked
@@ -445,6 +461,7 @@ public enum ITWingSDK {
             // Waiting for this completion also prevents the first rewarded
             // request from racing SDK initialization on a cold launch.
             MobileAds.shared.start { _ in
+                markMobileAdsReady()
                 DispatchQueue.main.async {
                     if canRequestAds() {
                         interstitial.load("interstitial")

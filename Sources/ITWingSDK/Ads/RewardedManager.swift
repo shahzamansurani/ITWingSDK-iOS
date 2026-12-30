@@ -40,8 +40,16 @@ public final class RewardedManager: NSObject, FullScreenContentDelegate {
         guard ITWingSDK.canRequestRewardedAds(),
               let placement = placement(named: placementName),
               let unit = placement.units.first(where: { $0.network == "admob" }),
-              !loadingPlacements.contains(placementName),
-              canStartPreload(placementName) else { return }
+              !loadingPlacements.contains(placementName) else { return }
+        guard ITWingSDK.isMobileAdsReady() else {
+            AnalyticsClient.shared.track("ad_load_deferred", properties: [
+                "placement": placementName,
+                "format": "rewarded",
+                "reason": "gma_initialization_in_progress",
+            ])
+            return
+        }
+        guard canStartPreload(placementName) else { return }
         loadingPlacements.insert(placementName)
         AnalyticsClient.shared.track("ad_requested", properties: ["placement": placementName, "format": "rewarded", "network": "admob"])
 
@@ -65,7 +73,10 @@ public final class RewardedManager: NSObject, FullScreenContentDelegate {
                 ads[placementName] = ad
                 AnalyticsClient.shared.track("ad_loaded", properties: ["placement": placementName, "format": "rewarded", "network": "admob"])
             } catch {
-                AnalyticsClient.shared.track("rewarded_load_failed", properties: ["placement": placementName])
+                AnalyticsClient.shared.track("rewarded_load_failed", properties: [
+                    "placement": placementName,
+                    "message": error.localizedDescription,
+                ])
             }
         }
     }
@@ -188,6 +199,7 @@ public final class RewardedManager: NSObject, FullScreenContentDelegate {
             title: ""
         )
         activeLoadingHandle = loading
+        var loadRequested = ITWingSDK.isMobileAdsReady()
 
         func finishWaiting() {
             waitingPlacements.remove(placementName)
@@ -211,6 +223,11 @@ public final class RewardedManager: NSObject, FullScreenContentDelegate {
                     )
                 }
                 return
+            }
+
+            if !loadRequested && ITWingSDK.isMobileAdsReady() {
+                load(placementName)
+                loadRequested = true
             }
 
             let elapsedMilliseconds = Int(Date().timeIntervalSince(startedAt) * 1_000)
