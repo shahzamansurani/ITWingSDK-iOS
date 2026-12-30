@@ -2,6 +2,11 @@
 
 All notable changes to ITWingSDK are documented here.
 
+## 1.7.0
+
+- Restored AdMob-first rewarded delivery when custom creatives are configured as fallbacks.
+- Replaced the rewarded opt-in “Not now” action with “Buy Premium”, opening the existing StoreKit purchase flow without changing billing or restore behavior.
+
 ## 1.6.13
 
 - Published the approved full-screen paywall parity updates with matching plan states, legal actions, and purchase/restore feedback.
