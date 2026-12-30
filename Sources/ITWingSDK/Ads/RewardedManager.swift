@@ -280,15 +280,32 @@ public final class RewardedManager: NSObject, FullScreenContentDelegate {
 
     public func showWithOptIn(from viewController: UIViewController, placement placementName: String, onReward: @escaping () -> Void) {
         guard let placement = placement(named: placementName) else { return }
+        let configuredNegative = (placement.metadata?["intro_negative_text"] ?? nil)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let negative: String
+        if let configuredNegative,
+           !configuredNegative.isEmpty,
+           !["skip", "not now"].contains(configuredNegative.lowercased()) {
+            negative = configuredNegative
+        } else {
+            negative = "Buy Premium"
+        }
         ITWingUI.showRewardedOptIn(
             from: viewController,
             title: (placement.metadata?["intro_title"] ?? nil) ?? "Rewarded ad",
             message: (placement.metadata?["intro_message"] ?? nil) ?? "Watch the full rewarded ad to continue.",
             positive: (placement.metadata?["intro_positive_text"] ?? nil) ?? "Watch Ad",
-            negative: (placement.metadata?["intro_negative_text"] ?? nil) ?? "Skip"
+            negative: negative
         ) { [weak self, weak viewController] result in
-            guard result == .positive, let viewController else { return }
-            self?.show(from: viewController, placement: placementName, onReward: onReward)
+            guard let viewController else { return }
+            if result == .positive {
+                self?.show(from: viewController, placement: placementName, onReward: onReward)
+            } else if #available(iOS 15.0, *) {
+                // The secondary action is an upgrade path, not a silent
+                // dismissal.  Reuse the existing StoreKit paywall so billing,
+                // restore and admin-configured products remain unchanged.
+                ITWingSubscriptionManager.shared.showPurchaseDialog(from: ITWingUI.presentationHost(fallback: viewController))
+            }
         }
     }
 

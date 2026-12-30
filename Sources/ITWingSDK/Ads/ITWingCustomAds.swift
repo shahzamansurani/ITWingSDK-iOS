@@ -124,8 +124,11 @@ private struct CustomAdMetadata: Decodable {
 
 extension AdPlacementConfig {
     func selectedCustomAd(in config: ITWingConfig) -> ITWingCustomAd? {
-        let source = (metadata?["source"] ?? nil)?.lowercased() ?? ""
-        let explicitlyCustom = source.contains("custom")
+        let source = (metadata?["source"] ?? nil)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        // `custom_fallback` is not a custom-only delivery mode.  Treating any
+        // source containing the word "custom" as primary caused an attached
+        // campaign to mask a valid AdMob rewarded placement.
+        let explicitlyCustom = ["custom", "custom_ad", "custom_only"].contains(source)
         let hasAdMobUnit = units.contains {
             $0.network.lowercased() == "admob" && !$0.adUnitId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
@@ -152,6 +155,10 @@ extension AdPlacementConfig {
     /// highest-priority global campaign of the same full-screen/inline format
     /// is used.
     func fallbackCustomAd(in config: ITWingConfig) -> ITWingCustomAd? {
+        let source = (metadata?["source"] ?? nil)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        if ["admob", "admob_only", "google", "google_only", "disabled", "off", "none"].contains(source) {
+            return nil
+        }
         let compatible = config.ads.customAds.filter { ad in
             [ad.mediaUrl, ad.videoUrl, ad.imageUrl].contains(where: { !($0 ?? "").isEmpty })
         }
