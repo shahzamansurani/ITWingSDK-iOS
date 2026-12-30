@@ -321,7 +321,12 @@ public final class RewardedManager: NSObject, FullScreenContentDelegate {
                 // The secondary action is an upgrade path, not a silent
                 // dismissal.  Reuse the existing StoreKit paywall so billing,
                 // restore and admin-configured products remain unchanged.
-                ITWingSubscriptionManager.shared.showPurchaseDialog(from: ITWingUI.presentationHost(fallback: viewController))
+                 Task { @MainActor [weak viewController] in
+                     guard let viewController else { return }
+                     ITWingSubscriptionManager.shared.showPurchaseDialog(
+                         from: ITWingUI.presentationHost(fallback: viewController)
+                     )
+                 }
             }
         }
     }
